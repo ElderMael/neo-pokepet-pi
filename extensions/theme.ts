@@ -59,9 +59,9 @@ function inGamut(L: number, a: number, b: number): boolean {
 
 /** OKHSL (hue deg, saturation %, lightness %) -> RGB. Lightness is OKLab L. */
 export function okhslToRgb(h: number, s: number, l: number): Rgb {
-	const hue = ((h % 360) + 360) % 360;
-	const sat = Math.max(0, Math.min(100, s)) / 100;
-	const L = Math.max(0, Math.min(100, l)) / 100;
+	const hue = (((Number.isFinite(h) ? h : 0) % 360) + 360) % 360;
+	const sat = Math.max(0, Math.min(100, Number.isFinite(s) ? s : 0)) / 100;
+	const L = Math.max(0, Math.min(100, Number.isFinite(l) ? l : 0)) / 100;
 	const rad = (hue * Math.PI) / 180;
 	// Saturation is relative to the largest chroma at this lightness
 	// that stays in sRGB for this hue (OKHSL definition).
@@ -76,6 +76,7 @@ export function okhslToRgb(h: number, s: number, l: number): Rgb {
 }
 
 export function hexToRgb(hex: string): Rgb | undefined {
+	if (typeof hex !== "string") return undefined;
 	const m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(hex.trim());
 	if (!m) return undefined;
 	let digits = m[1]!;
@@ -93,6 +94,7 @@ export function hexToRgb(hex: string): Rgb | undefined {
 
 /** Parse `okhsl(H S% L%)` (also space/comma separators, % optional). */
 export function parseOkhsl(value: string): Rgb | undefined {
+	if (typeof value !== "string") return undefined;
 	const m = /^okhsl\(\s*([^)]+?)\s*\)$/i.exec(value.trim());
 	if (!m) return undefined;
 	const parts = m[1]!.replace(/,/g, " ").split(/\s+/).filter(Boolean);
@@ -104,7 +106,8 @@ export function parseOkhsl(value: string): Rgb | undefined {
 
 /** xterm 256-colour index -> RGB (0-15 system colours approximated). */
 export function indexToRgb(index: number): Rgb {
-	if (index < 16) {
+	const clamped = Number.isFinite(index) ? Math.max(0, Math.min(255, Math.trunc(index))) : 0;
+	if (clamped < 16) {
 		const table: Rgb[] = [
 			{ r: 0, g: 0, b: 0 },
 			{ r: 205, g: 0, b: 0 },
@@ -123,25 +126,27 @@ export function indexToRgb(index: number): Rgb {
 			{ r: 0, g: 250, b: 250 },
 			{ r: 250, g: 250, b: 250 },
 		];
-		return table[index]!;
+		return table[clamped]!;
 	}
-	if (index >= 232) {
-		const v = 8 + 10 * (index - 232);
+	if (clamped >= 232) {
+		const v = 8 + 10 * (clamped - 232);
 		return { r: v, g: v, b: v };
 	}
-	const n = index - 16;
+	const n = clamped - 16;
 	return { r: (Math.floor(n / 36) % 6) * 51, g: (Math.floor(n / 6) % 6) * 51, b: (n % 6) * 51 };
 }
 
 /** Resolve a `colors` alias chain into the raw `vars` value. */
-export function resolveThemeVar(theme: ThemeSource, name: string): string | undefined {
+export function resolveThemeVar(theme: ThemeSource | undefined, name: string): string | undefined {
+	if (!theme || typeof name !== "string" || !name) return undefined;
 	const seen = new Set<string>();
 	let current = name;
 	while (current && !seen.has(current)) {
 		seen.add(current);
-		if (theme.vars?.[current] !== undefined) return theme.vars[current];
+		const raw = theme.vars?.[current];
+		if (typeof raw === "string") return raw;
 		const alias = theme.colors?.[current];
-		if (alias === undefined || alias === current) return undefined;
+		if (typeof alias !== "string" || alias === current) return undefined;
 		current = alias;
 	}
 	return undefined;
@@ -152,6 +157,7 @@ export function resolveThemeVar(theme: ThemeSource, name: string): string | unde
  * `"214"`, hex, OKHSL, or a theme-var / `colors` alias name.
  */
 export function resolveColor(value: string | number, theme?: ThemeSource): Rgb | undefined {
+	if (typeof value !== "string" && typeof value !== "number") return undefined;
 	if (typeof value === "number")
 		return Number.isInteger(value) && value >= 0 && value <= 255 ? indexToRgb(value) : undefined;
 	const trimmed = value.trim();
@@ -215,44 +221,120 @@ export function fgFromRgbAnsi(rgb: Rgb, env: NodeJS.ProcessEnv = process.env): s
 	return NO_COLOR ? "" : fgFromRgb(rgb, colorMode(env) === "truecolor");
 }
 
+export const MAX_THEME_BYTES = 1024 * 1024;
+export const MAX_THEME_ENTRIES = 256;
+export const MAX_THEME_VALUE_LENGTH = 512;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Keep only string-valued entries, capped; non-objects become undefined. */
+function validateStringRecord(v: unknown): Record<string, string> | undefined {
+	if (!isRecord(v)) return undefined;
+	const out: Record<string, string> = {};
+	for (const [key, value] of Object.entries(v).slice(0, MAX_THEME_ENTRIES)) {
+		if (key.length <= 64 && typeof value === "string" && value.length <= MAX_THEME_VALUE_LENGTH) out[key] = value;
+	}
+	return out;
+}
+
 const themeFileCache = new Map<string, { mtimeMs: number; size: number; ino: number; theme: ThemeSource }>();
+const resolveLiveThemeCache = new Map<
+	string,
+	{ sourcePath: string; mtimeMs: number; size: number; ino: number; theme: ThemeSource }
+>();
 
 export function clearThemeCache(): void {
 	themeFileCache.clear();
+	resolveLiveThemeCache.clear();
 }
 
-/** Load a pi theme JSON file, cached by name + mtime/size/ino. */
+/** Load a pi theme JSON file, cached by path + mtime/size/ino, cloned on return. */
 export function loadThemeFile(path: string): ThemeSource | undefined {
 	try {
 		const stat = statSync(path);
+		if (stat.size > MAX_THEME_BYTES) {
+			themeFileCache.delete(path);
+			return undefined;
+		}
 		const cached = themeFileCache.get(path);
 		if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size && cached.ino === stat.ino)
-			return cached.theme;
-		const parsed = JSON.parse(readFileSync(path, "utf8")) as ThemeSource & { name?: string };
-		if (typeof parsed !== "object" || parsed === null) return undefined;
-		const theme: ThemeSource = { name: parsed.name, sourcePath: path, vars: parsed.vars, colors: parsed.colors };
+			return structuredClone(cached.theme);
+		const buffer = readFileSync(path);
+		if (buffer.length > MAX_THEME_BYTES) {
+			themeFileCache.delete(path);
+			return undefined;
+		}
+		const parsed: unknown = JSON.parse(buffer.toString("utf8"));
+		if (!isRecord(parsed)) return undefined;
+		const theme: ThemeSource = {
+			name: typeof parsed.name === "string" && parsed.name.length <= 64 ? parsed.name : undefined,
+			sourcePath: path,
+			vars: validateStringRecord(parsed.vars),
+			colors: validateStringRecord(parsed.colors),
+		};
 		themeFileCache.set(path, { mtimeMs: stat.mtimeMs, size: stat.size, ino: stat.ino, theme });
-		return theme;
+		return structuredClone(theme);
 	} catch {
 		themeFileCache.delete(path);
 		return undefined;
 	}
 }
 
-/** Live theme: `getTheme(name)` / current `ui.theme`, loaded from its file. */
+/** Live theme: `getTheme(name)` / current `ui.theme` only, cached by name + file mtime. */
 export function resolveLiveTheme(name = "live"): ThemeSource | undefined {
-	const ui = runtime.ctxRef?.ui;
-	if (!ui) return undefined;
+	const ui = runtime.ctxRef?.ui as
+		| {
+				getTheme?: (n: string) => { name?: string; sourcePath?: string } | undefined;
+				getAllThemes?: () => { name?: string; path?: string }[];
+				theme?: { name?: string; sourcePath?: string };
+		  }
+		| undefined;
+	if (!ui || typeof ui !== "object") return undefined;
 	try {
-		const wanted = name === "live" ? (ui.theme as { name?: string; sourcePath?: string }).name : name;
-		const found = wanted ? (ui.getTheme?.(wanted) as { name?: string; sourcePath?: string } | undefined) : undefined;
-		const sourcePath = found?.sourcePath ?? (ui.theme as { sourcePath?: string }).sourcePath;
-		if (sourcePath) return loadThemeFile(sourcePath);
-		for (const entry of ui.getAllThemes?.() ?? []) {
-			if (entry.path && (!wanted || entry.name === wanted)) return loadThemeFile(entry.path);
+		const requested = typeof name === "string" && name.length > 0 ? name : "live";
+		const wanted = requested === "live" ? (typeof ui.theme?.name === "string" ? ui.theme.name : undefined) : requested;
+		let sourcePath: string | undefined;
+		if (wanted && typeof ui.getTheme === "function") {
+			const found = ui.getTheme(wanted);
+			if (found && typeof found.sourcePath === "string") sourcePath = found.sourcePath;
 		}
+		if (!sourcePath && requested === "live" && typeof ui.theme?.sourcePath === "string")
+			sourcePath = ui.theme.sourcePath;
+		if (!sourcePath && wanted && typeof ui.getAllThemes === "function") {
+			for (const entry of ui.getAllThemes() ?? []) {
+				if (entry && typeof entry === "object" && typeof entry.path === "string" && entry.name === wanted) {
+					sourcePath = entry.path;
+					break;
+				}
+			}
+		}
+		if (!sourcePath) return undefined;
+		let stat: ReturnType<typeof statSync>;
+		try {
+			stat = statSync(sourcePath);
+		} catch {
+			return loadThemeFile(sourcePath);
+		}
+		const cached = resolveLiveThemeCache.get(requested);
+		if (
+			cached &&
+			cached.sourcePath === sourcePath &&
+			cached.mtimeMs === stat.mtimeMs &&
+			cached.size === stat.size &&
+			cached.ino === stat.ino
+		)
+			return structuredClone(cached.theme);
+		const theme = loadThemeFile(sourcePath);
+		if (theme)
+			resolveLiveThemeCache.set(requested, {
+				sourcePath,
+				mtimeMs: stat.mtimeMs,
+				size: stat.size,
+				ino: stat.ino,
+				theme,
+			});
+		return theme;
 	} catch {
 		return undefined;
 	}
-	return undefined;
 }
