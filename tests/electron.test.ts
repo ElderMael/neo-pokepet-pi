@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { get as httpGet } from "node:http";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+const homeDir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-electron-home-"));
+process.env.HOME = homeDir;
+
+test.after(() => {
+	rmSync(homeDir, { recursive: true, force: true });
+});
+
+async function startManager() {
+	const mod = await import("../extensions/electron-manager.ts");
+	const { state } = await import("../extensions/state.ts");
+	mod.startElectronManager();
+	const deadline = Date.now() + 5000;
+	while (mod.getManagerStatus().serverPort === 0 && Date.now() < deadline) {
+		await new Promise((resolve) => setTimeout(resolve, 10));
+	}
+	assert.notEqual(mod.getManagerStatus().serverPort, 0);
+	return { mod, state, port: mod.getManagerStatus().serverPort };
+}
+
+test("should require a token and POST-only /action/feed from an allowed origin", async () => {
+	const { mod, state, port } = await startManager();
+	const base = `http://127.0.0.1:${port}`;
+	const token = mod.getLaunchToken();
+	// given energy at 50
+	state.energy = 50;
+	try {
+		// when feeding with GET, no token, or a hostile origin
+		// then nothing mutates and each is rejected
+		const get = await fetch(`${base}/action/feed?token=${token}`);
+		await get.text();
+		assert.equal(get.status, 405);
+		const noTokenHeaders = new Headers();
+		noTokenHeaders.set("Origin", "file://");
+		const noToken = await fetch(`${base}/action/feed`, {
+			method: "POST",
+			headers: noTokenHeaders,
+		});
+		await noToken.text();
+		assert.equal(noToken.status, 401);
+		const hostileHeaders = new Headers();
+		hostileHeaders.set("Origin", "https://evil.example");
+		hostileHeaders.set("X-Pet-Token", token);
+		const hostile = await fetch(`${base}/action/feed`, {
+			method: "POST",
+			headers: hostileHeaders,
+		});
+		await hostile.text();
+		assert.equal(hostile.status, 403);
+		assert.equal(state.energy, 50);
+		// when feeding with token and the file:// origin
+		const okHeaders = new Headers();
+		okHeaders.set("Origin", "file://");
+		okHeaders.set("X-Pet-Token", token);
+		const ok = await fetch(`${base}/action/feed`, {
+			method: "POST",
+			headers: okHeaders,
+		});
+		// then it mutates once
+		await ok.text();
+		assert.equal(ok.status, 200);
+		assert.equal(state.energy, 80);
+	} finally {
+		mod.stopElectronManager();
+	}
+});
+
+test("should require a token for /events and /spritesheet and delete /state", async () => {
+	const { mod, port } = await startManager();
+	const base = `http://127.0.0.1:${port}`;
+	try {
+		const statusOf = async (url: string) => {
+			const res = await fetch(url);
+			await res.text();
+			return res.status;
+		};
+		// when requesting without a token
+		// then both are 401, and /state is gone
+		assert.equal(await statusOf(`${base}/events`), 401);
+		assert.equal(await statusOf(`${base}/spritesheet`), 401);
+		assert.equal(await statusOf(`${base}/state?token=${mod.getLaunchToken()}`), 404);
+		// when requesting /events with a token
+		// then it streams (destroyed after the first SSE frame)
+		const streamed = await new Promise<{ status: number; type: string }>((resolve, reject) => {
+			httpGet(`${base}/events?token=${mod.getLaunchToken()}`, (res) => {
+				res.once("data", () => {
+					res.destroy();
+					resolve({ status: res.statusCode ?? 0, type: res.headers["content-type"] ?? "" });
+				});
+				res.once("error", () => {});
+			}).once("error", reject);
+		});
+		assert.equal(streamed.status, 200);
+		assert.equal(streamed.type, "text/event-stream");
+	} finally {
+		mod.stopElectronManager();
+	}
+});
+
+test("should parse only strict digit ports and allow only local origins", async () => {
+	const { parseStrictPort, isAllowedOrigin, isValidToken } = await import("../extensions/electron-manager.ts");
+	// when parsing port values
+	// then trailing junk and out-of-range values are 0
+	assert.equal(parseStrictPort("123abc"), 0);
+	assert.equal(parseStrictPort("123"), 123);
+	assert.equal(parseStrictPort("0"), 0);
+	assert.equal(parseStrictPort("65536"), 0);
+	assert.equal(parseStrictPort(undefined), 0);
+	// when checking origins and tokens
+	// then only file:// or this loopback port, and exact tokens, pass
+	assert.equal(isAllowedOrigin("file://", 4242), true);
+	assert.equal(isAllowedOrigin("http://127.0.0.1:4242", 4242), true);
+	assert.equal(isAllowedOrigin("https://evil.example", 4242), false);
+	assert.equal(isAllowedOrigin(undefined, 4242), false);
+	assert.equal(isValidToken("abc", "abc"), true);
+	assert.equal(isValidToken("ab", "abc"), false);
+});
+
+test("should report a missing chrome-sandbox helper as not setuid", async () => {
+	const { ensureChromeSandboxSetuid } = await import("../extensions/electron-manager.ts");
+	// given no binary beside the helper
+	// when checking the helper
+	// then it is not setuid-root
+	assert.equal(ensureChromeSandboxSetuid(join(tmpdir(), "no-such-electron")), false);
+});
+
+test("should pin electron >= 42.11.16 and sharp >= 0.35.5 in the lockfile", () => {
+	const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
+	const lock = JSON.parse(readFileSync(join(repoRoot, "package-lock.json"), "utf8"));
+	// when reading the declared ranges and resolved versions
+	// then both meet the advisory floors
+	assert.equal(pkg.dependencies.electron, "^42.11.16");
+	assert.equal(pkg.dependencies.sharp, "^0.35.5");
+	const gte = (v: string, floor: string) =>
+		v
+			.split(".")
+			.map(Number)
+			.reduce((a: number, n: number) => a * 1000 + n, 0) >=
+		floor
+			.split(".")
+			.map(Number)
+			.reduce((a: number, n: number) => a * 1000 + n, 0);
+	assert.ok(gte(lock.packages["node_modules/electron"].version, "42.11.16"));
+	assert.ok(gte(lock.packages["node_modules/sharp"].version, "0.35.5"));
+});
+
+test("should sandbox, guard navigation and validate SSE in the Electron shell", () => {
+	const main = readFileSync(join(repoRoot, "extensions/electron/main.cjs"), "utf8");
+	const html = readFileSync(join(repoRoot, "extensions/electron/index.html"), "utf8");
+	const renderer = readFileSync(join(repoRoot, "extensions/electron/renderer.js"), "utf8");
+	// when inspecting the shell sources
+	// then the trust-boundary fixes are present
+	assert.match(main, /sandbox: true/);
+	assert.match(main, /setWindowOpenHandler/);
+	assert.match(main, /will-navigate/);
+	assert.doesNotMatch(main, /appendSwitch\("no-sandbox"\)/);
+	assert.match(html, /default-src 'self'/);
+	assert.match(html, /id="close-window"/);
+	assert.match(renderer, /validateSseState\(JSON\.parse\(event\.data\)\)/);
+	assert.match(renderer, /method: "POST"/);
+	assert.match(renderer, /\/action\/feed/);
+	assert.match(renderer, /close-window/);
+});
