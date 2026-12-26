@@ -6,6 +6,7 @@
 import { existsSync } from "node:fs";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { awakeInfo, awakePid, isAwake, startAwake, stopAwake } from "./awake.ts";
+import { parseFeedAmount } from "./config.ts";
 import { MESSAGES } from "./content.ts";
 import {
 	getElectronAvailability,
@@ -23,7 +24,6 @@ import {
 	formatGalleryPet,
 	getSystemProcesses,
 	isValidKillPid,
-	parseFeedAmount,
 	resolveUninstallTargetDir,
 	setMood,
 } from "./pet-controller.ts";

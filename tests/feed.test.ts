@@ -84,3 +84,37 @@ test("should feed and persist via /pet feed 999 and bare /pet feed", async () =>
 	// then the persisted 100 fed again
 	assert.equal(state.energy, 100);
 });
+
+test("should feed 30 for NaN and only write when the amount changes", async () => {
+	// given energy 0 and config feed.amount 55
+	writeFileSync(configFile, JSON.stringify({ feed: { amount: 55 } }));
+	const { pc, state } = await loadFeed();
+	state.energy = 0;
+	// when feeding NaN, then feeding the unchanged 30
+	assert.equal(pc.feedPet(Number.NaN), 30);
+	assert.equal(JSON.parse(readFileSync(configFile, "utf8")).feed.amount, 30);
+	const { statSync, utimesSync } = await import("node:fs");
+	const when = new Date(2000, 0, 1);
+	utimesSync(configFile, when, when);
+	state.energy = 0;
+	assert.equal(pc.feedPet(30), 30);
+	// then the unchanged amount did not rewrite the file
+	assert.equal(statSync(configFile).mtime.getTime(), when.getTime());
+});
+
+test("should feed and persist 100 via /pet feed 100", async () => {
+	// given energy 0 and no config file
+	rmSync(configFile, { force: true });
+	const { state } = await loadFeed();
+	state.energy = 0;
+	const { handlePetCommand } = await import("../extensions/commands.ts");
+	const ctx = { ui: { notify: () => {} } } as never;
+	// when running /pet feed 100, then bare /pet feed from energy 0
+	await handlePetCommand("feed 100", ctx);
+	assert.equal(state.energy, 100);
+	assert.equal(JSON.parse(readFileSync(configFile, "utf8")).feed.amount, 100);
+	state.energy = 0;
+	await handlePetCommand("feed", ctx);
+	// then the persisted 100 fed again
+	assert.equal(state.energy, 100);
+});

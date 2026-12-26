@@ -72,6 +72,38 @@ test("should clamp and persist via setFeedAmount, preserving other fields", asyn
 	assert.equal(saved.bars.glyphs.filled, "X");
 });
 
+test("should clamp out-of-range feed.amount on load, not fall back to 30", async () => {
+	// given feed.amount 150, then -5
+	writeFileSync(configFile, JSON.stringify({ feed: { amount: 150 } }));
+	const { loadConfig, resolveConfig, clampFeedAmount, parseFeedAmount } = await import("../extensions/config.ts");
+	// when loading / clamping / parsing
+	// then finite values clamp to 0-100; non-finite falls back to 30
+	assert.equal(loadConfig(configFile).feed.amount, 100);
+	writeFileSync(configFile, JSON.stringify({ feed: { amount: -5 } }));
+	assert.equal(loadConfig(configFile).feed.amount, 0);
+	assert.equal(clampFeedAmount(150), 100);
+	assert.equal(clampFeedAmount(-5), 0);
+	assert.equal(clampFeedAmount(Number.NaN), 30);
+	assert.equal(clampFeedAmount(Number.POSITIVE_INFINITY), 30);
+	assert.equal(resolveConfig({ feed: { amount: "lots" } }).feed.amount, 30);
+	assert.equal(parseFeedAmount("42"), 42);
+	assert.equal(parseFeedAmount("abc"), null);
+});
+
+test("should no-op setFeedAmount on non-finite without writing", async () => {
+	// given feed.amount 42 with a pinned mtime
+	const { statSync, utimesSync } = await import("node:fs");
+	writeFileSync(configFile, JSON.stringify({ feed: { amount: 42 } }));
+	const when = new Date(2000, 0, 1);
+	utimesSync(configFile, when, when);
+	const { setFeedAmount } = await import("../extensions/config.ts");
+	// when setting NaN
+	const result = setFeedAmount(Number.NaN, configFile);
+	// then the current amount is returned and the file is untouched
+	assert.equal(result.feed.amount, 42);
+	assert.equal(statSync(configFile).mtime.getTime(), when.getTime());
+});
+
 test("should use ~/.pi/agent/neopokepetpi.json by default", async () => {
 	// given the default path
 	const { configPath, CONFIG_FILENAME } = await import("../extensions/config.ts");

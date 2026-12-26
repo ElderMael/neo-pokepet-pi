@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { basename } from "node:path";
 import { isAwake } from "./awake.ts";
 import { isReducedMotion } from "./colors.ts";
-import { loadConfig, setFeedAmount } from "./config.ts";
+import { clampFeedAmount, loadConfig, parseFeedAmount, setFeedAmount } from "./config.ts";
 import { MESSAGES, TIME_LINES, timeBucket, workingMessage } from "./content.ts";
 import { MON, type Mood } from "./mons.ts";
 import {
@@ -208,13 +208,7 @@ export async function choosePet(value: string): Promise<string> {
 	throw new Error(`Unknown pet. Try /pet list or /pet gallery ${key}`);
 }
 
-/** Parse a single numeric /pet feed argument; null when non-numeric. */
-export function parseFeedAmount(value: string): number | null {
-	const trimmed = value.trim();
-	if (!/^-?\d+(\.\d+)?$/.test(trimmed)) return null;
-	const parsed = Number(trimmed);
-	return Number.isFinite(parsed) ? parsed : null;
-}
+export { parseFeedAmount };
 
 /**
  * Shared feed action used by /pet feed and the Electron /action/feed
@@ -223,12 +217,18 @@ export function parseFeedAmount(value: string): number | null {
  * new default.
  */
 export function feedPet(amount?: number): number {
-	const resolved = amount === undefined ? loadConfig().feed.amount : Math.max(0, Math.min(100, amount));
-	if (amount !== undefined) {
-		try {
-			setFeedAmount(resolved);
-		} catch {
-			/* best-effort: a failed persist still feeds */
+	let resolved: number;
+	if (amount === undefined) {
+		resolved = loadConfig().feed.amount;
+	} else {
+		// Finite-guard before clamp (NaN/Infinity -> 30); write only if changed.
+		resolved = clampFeedAmount(amount);
+		if (resolved !== loadConfig().feed.amount) {
+			try {
+				setFeedAmount(resolved);
+			} catch {
+				/* best-effort: a failed persist still feeds */
+			}
 		}
 	}
 	addEnergy(resolved);

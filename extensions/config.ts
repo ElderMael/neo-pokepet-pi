@@ -13,6 +13,19 @@ import { dirname, join } from "node:path";
 export const CONFIG_FILENAME = "neopokepetpi.json";
 export const DEFAULT_FEED_AMOUNT = 30;
 
+/** Finite-guard before clamp: non-finite falls back to the default. */
+export function clampFeedAmount(amount: number): number {
+	return Number.isFinite(amount) ? Math.max(0, Math.min(100, amount)) : DEFAULT_FEED_AMOUNT;
+}
+
+/** Parse a single numeric /pet feed argument; null when non-numeric. */
+export function parseFeedAmount(value: string): number | null {
+	const trimmed = value.trim();
+	if (!/^-?\d+(\.\d+)?$/.test(trimmed)) return null;
+	const parsed = Number(trimmed);
+	return Number.isFinite(parsed) ? parsed : null;
+}
+
 export interface FeedConfig {
 	amount: number;
 }
@@ -154,8 +167,7 @@ export function resolveConfig(raw: unknown): PokepetConfig {
 	const config = defaultConfig();
 	if (!isRecord(raw)) return config;
 
-	if (isRecord(raw.feed) && isFiniteNumber(raw.feed.amount) && raw.feed.amount >= 0 && raw.feed.amount <= 100)
-		config.feed.amount = raw.feed.amount;
+	if (isRecord(raw.feed) && isFiniteNumber(raw.feed.amount)) config.feed.amount = clampFeedAmount(raw.feed.amount);
 
 	if (isRecord(raw.bars)) {
 		if (isRecord(raw.bars.glyphs)) {
@@ -237,8 +249,9 @@ export function saveConfig(config: PokepetConfig, path = configPath()): void {
 }
 
 export function setFeedAmount(amount: number, path = configPath()): PokepetConfig {
+	if (!Number.isFinite(amount)) return loadConfig(path); // no-op: no write
 	const config = loadConfig(path);
-	config.feed.amount = Math.max(0, Math.min(100, amount));
+	config.feed.amount = clampFeedAmount(amount);
 	saveConfig(config, path);
 	return config;
 }
