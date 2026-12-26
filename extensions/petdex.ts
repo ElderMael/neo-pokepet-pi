@@ -44,6 +44,36 @@ export interface PetdexManifest {
 
 const VALID_SPRITE_EXT = new Set([".webp", ".png"]);
 
+export const SLUG_PATTERN = /^[a-z0-9-]+$/;
+
+export function isValidSlug(slug: unknown): slug is string {
+	return typeof slug === "string" && SLUG_PATTERN.test(slug);
+}
+
+/** Resolve `relativePath` inside `root`, or null if absolute or escaping it. */
+export function resolveContainedPath(root: string, relativePath: string): string | null {
+	if (!relativePath || isAbsolute(relativePath)) return null;
+	const rootResolved = resolve(root);
+	const candidate = resolve(rootResolved, relativePath);
+	if (candidate !== rootResolved && !candidate.startsWith(`${rootResolved}${sep}`)) return null;
+	return candidate;
+}
+
+export function resolvePetdexPetDir(root: string, slug: string): string | null {
+	return isValidSlug(slug) ? resolveContainedPath(root, slug) : null;
+}
+
+/** Normalized spritesheet path, or null if absolute, `..`-bearing, or wrong ext. */
+export function validateSpritesheetPath(raw: unknown): string | null {
+	if (typeof raw !== "string") return null;
+	const trimmed = raw.trim();
+	if (!trimmed || isAbsolute(trimmed)) return null;
+	if (trimmed.split(/[\\/]+/).includes("..")) return null;
+	const normalized = normalize(trimmed);
+	if (!VALID_SPRITE_EXT.has(extname(normalized).toLowerCase())) return null;
+	return normalized;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -64,32 +94,23 @@ export function validatePetJson(raw: unknown): PetdexMetadata {
 	if (!displayName) throw new Error("pet.json missing displayName");
 	if (!description) throw new Error("pet.json missing description");
 	if (!spritesheetPath) throw new Error("pet.json missing spritesheetPath");
-	if (isAbsolute(spritesheetPath)) throw new Error("spritesheetPath must be relative");
-
-	const normalized = normalize(spritesheetPath);
-	if (normalized.startsWith("..") || normalized.includes(`..${sep}`)) {
-		throw new Error("spritesheetPath must stay inside the pet folder");
-	}
-
-	const ext = extname(normalized).toLowerCase();
-	if (!VALID_SPRITE_EXT.has(ext)) throw new Error("spritesheetPath must end in .webp or .png");
+	const normalized = validateSpritesheetPath(spritesheetPath);
+	if (!normalized) throw new Error("spritesheetPath must be relative, `..`-free, and end in .webp or .png");
 
 	return { id, displayName, description, spritesheetPath: normalized };
 }
 
 export function loadLocalPetdexPet(slug: string): PetdexPet | undefined {
 	const safeSlug = slug.trim();
-	if (!safeSlug || safeSlug.includes("/") || safeSlug.includes("\\") || safeSlug.includes("..")) return undefined;
-
-	const dir = join(PETDEX_PETS_DIR, safeSlug);
+	const dir = resolvePetdexPetDir(PETDEX_PETS_DIR, safeSlug);
+	if (!dir) return undefined;
 	const petJsonPath = join(dir, "pet.json");
 	if (!existsSync(petJsonPath)) return undefined;
 
 	try {
 		const metadata = validatePetJson(JSON.parse(readFileSync(petJsonPath, "utf8")));
-		const spritesheetPath = resolve(dir, metadata.spritesheetPath);
-		const root = resolve(dir);
-		if (spritesheetPath !== root && !spritesheetPath.startsWith(`${root}${sep}`)) return undefined;
+		const spritesheetPath = resolveContainedPath(dir, metadata.spritesheetPath);
+		if (!spritesheetPath) return undefined;
 		if (!existsSync(spritesheetPath)) return undefined;
 		return { slug: safeSlug, dir, metadata, spritesheetPath };
 	} catch {
@@ -150,7 +171,7 @@ export async function fetchPetdexManifest(): Promise<PetdexManifest> {
 				petJsonUrl: cleanString(pet.petJsonUrl),
 				zipUrl: cleanString(pet.zipUrl) || null,
 			}))
-			.filter((pet) => pet.slug && pet.displayName && pet.spritesheetUrl && pet.petJsonUrl),
+			.filter((pet) => isValidSlug(pet.slug) && pet.displayName && pet.spritesheetUrl && pet.petJsonUrl),
 	};
 }
 
@@ -169,6 +190,7 @@ async function downloadBytes(url: string): Promise<{ bytes: Buffer; contentType:
 }
 
 export async function installPetdexPet(slug: string): Promise<PetdexPet> {
+	if (!isValidSlug(slug)) throw new Error(`Invalid pet slug "${slug}"`);
 	const manifest = await fetchPetdexManifest();
 	const entry = manifest.pets.find((pet) => pet.slug === slug);
 	if (!entry) {
@@ -176,20 +198,24 @@ export async function installPetdexPet(slug: string): Promise<PetdexPet> {
 			`[neo-pokepet-pi] Pet "${slug}" not found in Petdex manifest. Trying community CLI install via npx codex-pets...`,
 		);
 		try {
-			const { execSync } = await import("node:child_process");
-			execSync(`npx -y codex-pets add ${slug}`, { stdio: "ignore" });
+			const { execFileSync } = await import("node:child_process");
+			execFileSync("npx", ["-y", "codex-pets", "add", slug], { stdio: "ignore" });
 
-			const defaultPetsDir = join(homedir(), ".codex", "pets", slug);
-			if (process.env.PI_POKEPET_PETDEX_DIR && existsSync(defaultPetsDir)) {
-				const destDir = join(process.env.PI_POKEPET_PETDEX_DIR, slug);
+			const defaultPetsDir = resolvePetdexPetDir(join(homedir(), ".codex", "pets"), slug);
+			const destDir = process.env.PI_POKEPET_PETDEX_DIR
+				? resolvePetdexPetDir(process.env.PI_POKEPET_PETDEX_DIR, slug)
+				: null;
+			if (defaultPetsDir && destDir && existsSync(defaultPetsDir)) {
 				mkdirSync(destDir, { recursive: true });
 				const petJson = readFileSync(join(defaultPetsDir, "pet.json"));
 				writeFileSync(join(destDir, "pet.json"), petJson);
 
 				const meta = JSON.parse(petJson.toString("utf8"));
-				const spritePath = meta.spritesheetPath || "spritesheet.png";
-				if (existsSync(join(defaultPetsDir, spritePath))) {
-					writeFileSync(join(destDir, spritePath), readFileSync(join(defaultPetsDir, spritePath)));
+				const spritePath = validateSpritesheetPath(meta.spritesheetPath);
+				const src = spritePath ? resolveContainedPath(defaultPetsDir, spritePath) : null;
+				const dst = spritePath ? resolveContainedPath(destDir, spritePath) : null;
+				if (src && dst && existsSync(src)) {
+					writeFileSync(dst, readFileSync(src));
 				} else if (existsSync(join(defaultPetsDir, "spritesheet.webp"))) {
 					writeFileSync(join(destDir, "spritesheet.webp"), readFileSync(join(defaultPetsDir, "spritesheet.webp")));
 				}
@@ -224,7 +250,8 @@ export async function installPetdexPet(slug: string): Promise<PetdexPet> {
 	const ext = extFromUrlOrType(entry.spritesheetUrl, spriteRes.contentType);
 	metadata = { ...metadata, id: entry.slug, displayName: entry.displayName, spritesheetPath: `spritesheet${ext}` };
 
-	const dir = join(PETDEX_PETS_DIR, entry.slug);
+	const dir = resolvePetdexPetDir(PETDEX_PETS_DIR, entry.slug);
+	if (!dir) throw new Error(`Invalid manifest pet slug "${entry.slug}"`);
 	mkdirSync(dir, { recursive: true });
 	rmSync(join(dir, "spritesheet.webp"), { force: true });
 	rmSync(join(dir, "spritesheet.png"), { force: true });
@@ -234,4 +261,12 @@ export async function installPetdexPet(slug: string): Promise<PetdexPet> {
 	const pet = loadLocalPetdexPet(entry.slug);
 	if (!pet) throw new Error(`Installed ${entry.slug}, but local validation failed`);
 	return pet;
+}
+
+/** Delete a pet dir only when the slug resolves inside `root`. Returns true if removed. */
+export function uninstallPetdexPet(slug: string, root: string = PETDEX_PETS_DIR): boolean {
+	const dir = resolvePetdexPetDir(root, slug);
+	if (!dir) return false;
+	rmSync(dir, { recursive: true, force: true });
+	return true;
 }

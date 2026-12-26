@@ -1,5 +1,5 @@
-import { type ChildProcess, execSync, spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { type ChildProcess, execFileSync, execSync, spawn } from "node:child_process";
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, unlinkSync, writeSync } from "node:fs";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -20,21 +20,36 @@ const mainScript = join(workspaceDir, "extensions", "electron", "main.cjs");
 // Cross-session lockfile recording the live companion's PID. Lets a new session
 // reap an orphaned window left behind when pi exited uncleanly (terminal
 // closed / SIGKILL / crash) before `session_shutdown` could kill it.
-const PID_FILE = join(homedir(), ".pi", "agent", "pokepet-electron.pid");
+export const PID_FILE = join(homedir(), ".pi", "agent", "pokepet-electron.pid");
 
-function readPidFile(): number | null {
+export function readPidFile(): number | null {
 	try {
 		if (!existsSync(PID_FILE)) return null;
-		const pid = Number.parseInt(readFileSync(PID_FILE, "utf8").trim(), 10);
-		return Number.isInteger(pid) && pid > 0 ? pid : null;
+		const raw = readFileSync(PID_FILE, "utf8").trim();
+		if (!/^\d+$/.test(raw)) return null;
+		const pid = Number.parseInt(raw, 10);
+		return pid > 0 ? pid : null;
 	} catch {
 		return null;
 	}
 }
 
-function writePidFile(pid: number): void {
+/** Create the PID file with O_EXCL/0600 so a symlink cannot redirect the write. */
+export function writePidFile(pid: number): void {
 	try {
-		writeFileSync(PID_FILE, String(pid));
+		let fd: number;
+		try {
+			fd = openSync(PID_FILE, "wx", 0o600);
+		} catch (err) {
+			if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+			unlinkSync(PID_FILE);
+			fd = openSync(PID_FILE, "wx", 0o600);
+		}
+		try {
+			writeSync(fd, String(pid));
+		} finally {
+			closeSync(fd);
+		}
 	} catch {
 		/* best-effort */
 	}
@@ -62,14 +77,28 @@ function isProcessAlive(pid: number): boolean {
  * recycled by an unrelated process is never reaped. Matches the full path of
  * our `main.cjs` in the process command line.
  */
-function isPokepetCompanion(pid: number): boolean {
+export function isPokepetCompanion(pid: number): boolean {
 	try {
 		if (process.platform === "linux") {
 			const cmdline = readFileSync(`/proc/${pid}/cmdline`, "utf8").replace(/\0/g, " ");
 			return cmdline.includes(mainScript);
 		}
-		const out = execSync(`ps -p ${pid} -o command=`, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+		const out = execFileSync("ps", ["-p", String(pid), "-o", "command="], {
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "ignore"],
+		});
 		return out.includes(mainScript);
+	} catch {
+		return false;
+	}
+}
+
+/** SIGTERM `pid` only after re-verifying it is our companion. Returns true if killed. */
+export function killVerifiedCompanion(pid: number): boolean {
+	if (!isPokepetCompanion(pid)) return false;
+	try {
+		process.kill(pid, "SIGTERM");
+		return true;
 	} catch {
 		return false;
 	}
@@ -92,11 +121,7 @@ function reapStaleCompanion(): void {
 	// PID is never reaped. On platforms where the command line can't be inspected
 	// (e.g. Windows), leave a live process — and its pidfile — untouched.
 	if (isPokepetCompanion(pid)) {
-		try {
-			process.kill(pid, "SIGTERM");
-		} catch {
-			/* already gone */
-		}
+		killVerifiedCompanion(pid);
 		clearPidFile();
 	}
 }
@@ -487,11 +512,7 @@ export function stopElectron(): void {
 	const targets = new Set<number>(findCompanionPids());
 	if (companionPid !== null) targets.add(companionPid);
 	for (const pid of targets) {
-		try {
-			process.kill(pid, "SIGTERM");
-		} catch {
-			/* already gone */
-		}
+		killVerifiedCompanion(pid);
 	}
 	companionPid = null;
 	clearPidFile();

@@ -19,6 +19,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { resolveContainedPath } from "./petdex.ts";
 
 const INSTALL_TIMEOUT_MS = 5 * 60 * 1000;
 
@@ -42,8 +43,8 @@ export function resolveElectronBinary(packageDir: string): string | null {
 	try {
 		const rel = readFileSync(pathTxt, "utf8").trim();
 		if (!rel) return null;
-		const bin = join(electronPkgDir, "dist", rel);
-		return existsSync(bin) ? bin : null;
+		const bin = resolveContainedPath(join(electronPkgDir, "dist"), rel);
+		return bin && existsSync(bin) ? bin : null;
 	} catch {
 		return null;
 	}

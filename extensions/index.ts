@@ -7,8 +7,8 @@
  */
 
 import { type ChildProcess, execSync, spawn } from "node:child_process";
-import { existsSync, rmSync } from "node:fs";
-import { basename, join } from "node:path";
+import { existsSync } from "node:fs";
+import { basename } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { bar, c, dim } from "./colors.ts";
 import {
@@ -43,11 +43,14 @@ import { buildFrame, MON, MOOD_COLOR, type Mon, type Mood } from "./mons.ts";
 import {
 	fetchPetdexManifest,
 	installPetdexPet,
+	isValidSlug,
 	listLocalPetdexPets,
 	loadLocalPetdexPet,
 	PETDEX_PETS_DIR,
 	type PetdexManifestPet,
 	type PetdexPet,
+	resolvePetdexPetDir,
+	uninstallPetdexPet,
 } from "./petdex.ts";
 import { getNativePetdexFrame, type NativeRenderedPet, prepareNativePetdexPet } from "./petdex-native-renderer.ts";
 import { getRenderedPetFrame, type RenderedPet, renderPetdexPetForColumns } from "./petdex-renderer.ts";
@@ -69,6 +72,23 @@ import {
 	tierOf,
 } from "./state.ts";
 import { fmtTokens, getUsageWindows, invalidateUsageCache, parseCap } from "./usage.ts";
+
+/** `/pet kill` argument: digits only, >= 2, and not this process or its parent. */
+export function isValidKillPid(
+	value: string,
+	selfPid: number = process.pid,
+	parentPid: number = process.ppid,
+): number | null {
+	if (!/^\d+$/.test(value)) return null;
+	const pid = Number.parseInt(value, 10);
+	if (pid < 2 || pid === selfPid || pid === parentPid) return null;
+	return pid;
+}
+
+/** Containment-resolved uninstall target inside PETDEX_PETS_DIR, or null if invalid. */
+export function resolveUninstallTargetDir(slug: string): string | null {
+	return resolvePetdexPetDir(PETDEX_PETS_DIR, slug);
+}
 
 let ctxRef: ExtensionContext | undefined;
 let animTimer: ReturnType<typeof setInterval> | null = null;
@@ -889,6 +909,7 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 					case "install": {
 						const slug = value.toLowerCase();
 						if (!slug) return ctx.ui.notify("Usage: /pet install <slug>", "error");
+						if (!isValidSlug(slug)) return ctx.ui.notify("Invalid pet slug.", "error");
 						const pet = await installPetdexPet(slug);
 						if (state.style !== "terminal") state.style = "image";
 						state.nick = "";
@@ -907,13 +928,13 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 					case "delete": {
 						const slug = value.toLowerCase();
 						if (!slug) return ctx.ui.notify("Usage: /pet uninstall <slug>", "error");
-
-						const targetDir = join(PETDEX_PETS_DIR, slug);
+						const targetDir = resolveUninstallTargetDir(slug);
+						if (!targetDir) return ctx.ui.notify("Invalid pet slug.", "error");
 						if (!existsSync(targetDir)) {
 							return ctx.ui.notify(`Pet "${slug}" is not installed.`, "error");
 						}
 
-						rmSync(targetDir, { recursive: true, force: true });
+						uninstallPetdexPet(slug, PETDEX_PETS_DIR);
 
 						if (state.imagePetSlug === slug) {
 							const pets = listLocalPetdexPets();
@@ -1112,8 +1133,8 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 					case "kill": {
 						const status = getManagerStatus();
 						if (value) {
-							const pidToKill = Number.parseInt(value, 10);
-							if (Number.isNaN(pidToKill)) {
+							const pidToKill = isValidKillPid(value);
+							if (pidToKill === null) {
 								return ctx.ui.notify("Usage: /pet kill [pid]", "error");
 							}
 							if (pidToKill === process.pid) {

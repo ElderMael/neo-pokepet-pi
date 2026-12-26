@@ -3,17 +3,34 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execSync } = require("node:child_process");
+const { execFileSync } = require("node:child_process");
 
 const PETDEX_MANIFEST_URL = "https://petdex.crafter.run/api/manifest";
 const PETDEX_PETS_DIR = process.env.PI_POKEPET_PETDEX_DIR || path.join(os.homedir(), ".codex", "pets");
+
+function isValidSlug(slug) {
+	return typeof slug === "string" && /^[a-z0-9-]+$/.test(slug);
+}
+
+function isValidSpritesheetPath(filename) {
+	if (typeof filename !== "string" || !filename || path.isAbsolute(filename)) return false;
+	if (filename.split(/[\\/]+/).includes("..")) return false;
+	const ext = path.extname(filename).toLowerCase();
+	return ext === ".webp" || ext === ".png";
+}
+
+function resolveContained(root, relativePath) {
+	const rootResolved = path.resolve(root);
+	const candidate = path.resolve(rootResolved, relativePath);
+	return candidate === rootResolved || candidate.startsWith(`${rootResolved}${path.sep}`) ? candidate : null;
+}
 
 async function main() {
 	const args = process.argv.slice(2);
 	const command = args[0];
 	const slug = args[1];
 
-	if (command !== "add" || !slug) {
+	if (command !== "add" || !slug || !isValidSlug(slug)) {
 		console.error("Usage: npx neo-pokepet-pi add <slug>  (or npx neo-pets add <slug>)");
 		process.exit(1);
 	}
@@ -37,13 +54,15 @@ async function main() {
 			console.log(
 				`[neo-pokepet-pi] Pet "${slug}" not found in Petdex manifest (or server is offline). Falling back to community CLI via npx codex-pets...`,
 			);
-			execSync(`npx -y codex-pets add ${slug}`, { stdio: "inherit" });
+			execFileSync("npx", ["-y", "codex-pets", "add", slug], { stdio: "inherit" });
 			console.log(`[neo-pokepet-pi] Successfully installed "${slug}" via community CLI.`);
 			process.exit(0);
 		}
 
 		console.log(`[neo-pokepet-pi] Downloading "${slug}" from Petdex...`);
-		const targetDir = path.join(PETDEX_PETS_DIR, slug);
+		if (!isValidSlug(entry.slug)) throw new Error(`Invalid manifest pet slug "${entry.slug}"`);
+		const targetDir = resolveContained(PETDEX_PETS_DIR, entry.slug);
+		if (!targetDir) throw new Error(`Invalid manifest pet slug "${entry.slug}"`);
 		fs.mkdirSync(targetDir, { recursive: true });
 
 		// Download pet.json
@@ -65,8 +84,11 @@ async function main() {
 				filename = meta.spritesheetPath;
 			}
 		} catch (_e) {}
+		if (!isValidSpritesheetPath(filename)) throw new Error(`Invalid spritesheetPath "${filename}"`);
+		const spritePath = resolveContained(targetDir, filename);
+		if (!spritePath) throw new Error(`Invalid spritesheetPath "${filename}"`);
 
-		fs.writeFileSync(path.join(targetDir, filename), spriteBuffer);
+		fs.writeFileSync(spritePath, spriteBuffer);
 		console.log(`[neo-pokepet-pi] Successfully installed "${slug}" at ${targetDir}`);
 	} catch (err) {
 		console.error(`[neo-pokepet-pi] Error during installation: ${err.message}`);

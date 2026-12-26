@@ -6,11 +6,11 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import sharp from "sharp";
 import type { Intent } from "./content.ts";
 import type { Mood } from "./mons.ts";
-import type { PetdexPet } from "./petdex.ts";
+import { isValidSlug, type PetdexPet, resolveContainedPath } from "./petdex.ts";
 import {
 	PETDEX_ATLAS_COLS,
 	PETDEX_ATLAS_ROWS,
@@ -59,14 +59,18 @@ function hashFor(buffer: Buffer): string {
 }
 
 function cacheDir(slug: string, hash: string): string {
-	return join(CACHE_DIR, slug, hash);
+	return join(CACHE_DIR, isValidSlug(slug) ? slug : "invalid", /^[a-f0-9]+$/.test(hash) ? hash : "invalid");
+}
+
+function isSafeCacheFilename(filename: unknown): filename is string {
+	return typeof filename === "string" && filename !== "" && basename(filename) === filename;
 }
 
 function cacheManifestPath(slug: string, hash: string): string {
 	return join(cacheDir(slug, hash), "frames.json");
 }
 
-function readCachedNativePet(path: string): NativeRenderedPet | undefined {
+export function readCachedNativePet(path: string): NativeRenderedPet | undefined {
 	try {
 		if (!existsSync(path)) return undefined;
 		const cached = JSON.parse(readFileSync(path, "utf8")) as CachedNativePet;
@@ -75,8 +79,9 @@ function readCachedNativePet(path: string): NativeRenderedPet | undefined {
 		for (const state of PETDEX_STATES) {
 			frames[state] = [];
 			for (const frame of cached.frames[state] ?? []) {
-				const framePath = join(root, frame.filename);
-				if (!existsSync(framePath)) return undefined;
+				if (!isSafeCacheFilename(frame.filename)) return undefined;
+				const framePath = resolveContainedPath(root, frame.filename);
+				if (!framePath || !existsSync(framePath)) return undefined;
 				frames[state].push({
 					...frame,
 					base64: readFileSync(framePath).toString("base64"),
@@ -97,7 +102,10 @@ function writeCachedNativePet(path: string, rendered: NativeRenderedPet): void {
 		for (const state of PETDEX_STATES) {
 			cachedFrames[state] = [];
 			for (const frame of rendered.frames[state]) {
-				writeFileSync(join(root, frame.filename), Buffer.from(frame.base64, "base64"));
+				if (!isSafeCacheFilename(frame.filename)) continue;
+				const framePath = resolveContainedPath(root, frame.filename);
+				if (!framePath) continue;
+				writeFileSync(framePath, Buffer.from(frame.base64, "base64"));
 				cachedFrames[state].push({
 					filename: frame.filename,
 					width: frame.width,
