@@ -5,7 +5,7 @@
  * files under ~/.pi/agent/ (pokepet-state.json + pokepet-events.jsonl).
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Intent } from "./content.ts";
@@ -42,6 +42,14 @@ export interface PokeState {
 export const DEFAULT_CAP_5H = 10_000_000;
 export const DEFAULT_CAP_WEEK = 50_000_000;
 
+/** Single energy-decay rate: 0.02 energy per 450 ms, shared by live tick decay
+ * and saved-state decay so both paths agree. */
+export const ENERGY_DECAY_PER_MS = 0.02 / 450;
+
+export function decayedEnergy(energy: number, elapsedMs: number): number {
+	return Math.max(0, Math.min(100, energy - Math.max(0, elapsedMs) * ENERGY_DECAY_PER_MS));
+}
+
 export const state: PokeState = {
 	style: "ascii",
 	asciiPetKey: "pikachu",
@@ -77,15 +85,32 @@ export interface SavedState {
 	energy: number;
 	cap5h?: number;
 	capWeek?: number;
+	visible?: boolean;
 }
 
 export function loadSaved(): Partial<SavedState> {
 	try {
-		if (existsSync(STATE_FILE)) return JSON.parse(readFileSync(STATE_FILE, "utf8"));
+		if (!existsSync(STATE_FILE)) return {};
+		const parsed = JSON.parse(readFileSync(STATE_FILE, "utf8")) as unknown;
+		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+		const saved = parsed as Partial<SavedState>;
+		if (
+			saved.lastSeen !== undefined &&
+			(typeof saved.lastSeen !== "string" || Number.isNaN(Date.parse(saved.lastSeen)))
+		) {
+			return {};
+		}
+		if (
+			saved.energy !== undefined &&
+			(typeof saved.energy !== "number" || !Number.isFinite(saved.energy) || saved.energy < 0 || saved.energy > 100)
+		) {
+			return {};
+		}
+		if (saved.visible !== undefined && typeof saved.visible !== "boolean") return {};
+		return saved;
 	} catch {
-		/* ignore corrupt state */
+		return {};
 	}
-	return {};
 }
 
 export function applySavedState(saved: Partial<SavedState>, hasAsciiPet: (key: string) => boolean): void {
@@ -96,9 +121,13 @@ export function applySavedState(saved: Partial<SavedState>, hasAsciiPet: (key: s
 	if (typeof saved.nick === "string") state.nick = saved.nick;
 	if (saved.size === "large" || saved.size === "small") state.size = saved.size;
 	if (saved.firstMet) state.firstMet = saved.firstMet;
-	if (typeof saved.energy === "number") {
-		const mins = saved.lastSeen ? (Date.now() - Date.parse(saved.lastSeen)) / 60_000 : 0;
-		state.energy = Math.max(0, Math.min(100, saved.energy - mins * 0.02));
+	if (typeof saved.visible === "boolean") state.visible = saved.visible;
+	if (typeof saved.energy === "number" && Number.isFinite(saved.energy) && saved.energy >= 0 && saved.energy <= 100) {
+		const elapsedMs =
+			saved.lastSeen && !Number.isNaN(Date.parse(saved.lastSeen))
+				? Math.max(0, Date.now() - Date.parse(saved.lastSeen))
+				: 0;
+		state.energy = decayedEnergy(saved.energy, elapsedMs);
 	}
 	if (typeof saved.cap5h === "number" && saved.cap5h > 0) state.cap5h = saved.cap5h;
 	if (typeof saved.capWeek === "number" && saved.capWeek > 0) state.capWeek = saved.capWeek;
@@ -120,8 +149,11 @@ export function saveState(): void {
 			energy: Math.round(state.energy),
 			cap5h: state.cap5h,
 			capWeek: state.capWeek,
+			visible: state.visible,
 		};
-		writeFileSync(STATE_FILE, JSON.stringify(data, null, 2));
+		const tmpFile = `${STATE_FILE}.tmp`;
+		writeFileSync(tmpFile, JSON.stringify(data, null, 2));
+		renameSync(tmpFile, STATE_FILE);
 	} catch {
 		/* best-effort */
 	}
@@ -140,10 +172,19 @@ export function readEvents(): { t: number; type: string }[] {
 	try {
 		if (!existsSync(EVENT_FILE)) return [];
 		return readFileSync(EVENT_FILE, "utf8")
-			.trim()
 			.split("\n")
+			.filter((l) => l.trim())
 			.slice(-2000)
-			.map((l) => JSON.parse(l));
+			.flatMap((l) => {
+				try {
+					const parsed = JSON.parse(l) as { t?: unknown; type?: unknown };
+					return typeof parsed.t === "number" && typeof parsed.type === "string"
+						? [{ t: parsed.t, type: parsed.type }]
+						: [];
+				} catch {
+					return [];
+				}
+			});
 	} catch {
 		return [];
 	}

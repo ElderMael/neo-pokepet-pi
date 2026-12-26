@@ -62,6 +62,7 @@ import {
 } from "./petdex-widget.ts";
 import {
 	applySavedState,
+	ENERGY_DECAY_PER_MS,
 	getPetPersonality,
 	greeting,
 	loadSaved,
@@ -476,7 +477,7 @@ function tick(): void {
 	const elapsed = now - lastEnergyTick;
 	lastEnergyTick = now;
 	state.frameIdx++;
-	addEnergy(-0.02 * (elapsed / 450));
+	addEnergy(-elapsed * ENERGY_DECAY_PER_MS);
 
 	const since = Date.now() - state.lastActivity;
 	const busy = state.mood === "talking" || state.mood === "thinking" || state.mood === "working";
@@ -1010,11 +1011,13 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 
 					case "hide":
 						state.visible = false;
+						saveState();
 						render();
 						return ctx.ui.notify("Hidden. /pet show to bring it back.", "info");
 
 					case "show":
 						state.visible = true;
+						saveState();
 						lastRendered = "";
 						render();
 						return ctx.ui.notify("Back! ♥", "info");
