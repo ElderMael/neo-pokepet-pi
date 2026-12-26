@@ -29,7 +29,7 @@ test("should cache terminal-sprite prepare failure so tick does not retry every 
 	// then it marks the pet unsupported with its key
 	assert.match(
 		src,
-		/terminalSprite\.unsupported = true;\s*\n\s*terminalSprite\.petKey = \{ slug: pet\.slug, size, cols, fingerprint \};/,
+		/terminalSprite\.unsupported = true;\s*\n\s*terminalSprite\.petKey = \{ slug: pet\.slug, size, cols, fingerprint, zoom \};/,
 	);
 });
 

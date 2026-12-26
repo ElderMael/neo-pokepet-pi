@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync,
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
+import { clampZoom } from "./config.ts";
 import type { Intent } from "./content.ts";
 import type { Mood } from "./mons.ts";
 import type { PetdexPet } from "./petdex.ts";
@@ -39,6 +40,8 @@ export interface RenderedPet {
 	size: RenderSize;
 	maxColumns: number;
 	maxRows: number;
+	/** Zoom the render was made at; part of the cache key. */
+	zoom: number;
 	frames: Record<PetdexState, string[][]>;
 }
 const CACHE_DIR = join(homedir(), ".pi", "agent", "pokepet-cache", "petdex");
@@ -140,13 +143,15 @@ export function visibleWidth(text: string): number {
 	return stripAnsi(text).length;
 }
 
-function targetWidth(size: RenderSize, maxColumns: number): number {
-	const desired = size === "large" ? 40 : 26;
+export function targetWidth(size: RenderSize, maxColumns: number, zoom = 1.0): number {
+	// Preset width × zoom; zoom 1.0 is exactly v0.2.10 (26 / 40).
+	const desired = Math.round((size === "large" ? 40 : 26) * clampZoom(zoom));
 	return Math.max(12, Math.min(desired, maxColumns));
 }
 
-function maxRowsForSize(size: RenderSize): number {
-	return size === "large" ? 7 : 5;
+export function maxRowsForSize(size: RenderSize, zoom = 1.0): number {
+	// Preset rows × zoom; zoom 1.0 is exactly v0.2.10 (5 / 7).
+	return Math.max(2, Math.round((size === "large" ? 7 : 5) * clampZoom(zoom)));
 }
 
 function targetDimensions(
@@ -155,8 +160,9 @@ function targetDimensions(
 	frameWidth: number,
 	frameHeight: number,
 	maxRows: number,
+	zoom = 1.0,
 ): { width: number; height: number } {
-	const maxWidth = targetWidth(size, maxColumns);
+	const maxWidth = targetWidth(size, maxColumns, zoom);
 	const maxHeight = Math.max(2, maxRows * 2);
 	const scale = Math.min(maxWidth / frameWidth, maxHeight / frameHeight);
 	const horizontalBoost = size === "large" ? 1.45 : 1.35;
@@ -166,8 +172,9 @@ function targetDimensions(
 	return { width, height };
 }
 
-function hashFor(buffer: Buffer, size: RenderSize, maxColumns: number, maxRows: number): string {
-	return hashAtlas(buffer, size, maxColumns, maxRows);
+function hashFor(buffer: Buffer, size: RenderSize, maxColumns: number, maxRows: number, zoom = 1.0): string {
+	// Zoom is a hash part: same preset at a new zoom is a new cache entry.
+	return hashAtlas(buffer, size, maxColumns, maxRows, clampZoom(zoom));
 }
 
 function cachePath(slug: string, hash: string): string {
@@ -250,6 +257,8 @@ export function readCachedPet(path: string): RenderedPet | undefined {
 			if (typeof p[k] !== "string" && typeof p[k] !== "number") return undefined;
 		if (typeof p.maxColumns !== "number" || !Number.isFinite(p.maxColumns) || p.maxColumns <= 0) return undefined;
 		if (typeof p.maxRows !== "number" || !Number.isFinite(p.maxRows) || p.maxRows <= 0) return undefined;
+		if (p.zoom !== undefined && (typeof p.zoom !== "number" || !Number.isFinite(p.zoom) || p.zoom <= 0))
+			return undefined;
 		if (!p.frames || typeof p.frames !== "object" || Array.isArray(p.frames)) return undefined;
 		for (const lines of Object.values(p.frames as Record<string, unknown>)) {
 			if (!Array.isArray(lines)) return undefined;
@@ -273,20 +282,23 @@ function writeCachedPet(path: string, rendered: RenderedPet): void {
 	}
 }
 
-export async function renderPetdexPet(pet: PetdexPet, size: RenderSize): Promise<RenderedPet> {
-	return renderPetdexPetForColumns(pet, size, 72, maxRowsForSize(size));
+export async function renderPetdexPet(pet: PetdexPet, size: RenderSize, zoom = 1.0): Promise<RenderedPet> {
+	return renderPetdexPetForColumns(pet, size, 72, undefined, zoom);
 }
 
 export async function renderPetdexPetForColumns(
 	pet: PetdexPet,
 	size: RenderSize,
 	maxColumns: number,
-	maxRows = maxRowsForSize(size),
+	maxRows?: number,
+	zoom = 1.0,
 ): Promise<RenderedPet> {
+	const safeZoom = clampZoom(zoom);
 	const safeMaxColumns = Math.max(12, Math.floor(maxColumns));
-	const safeMaxRows = Math.max(4, Math.floor(maxRows));
+	// Default rows follow the preset × zoom; an explicit maxRows still wins.
+	const safeMaxRows = Math.max(2, Math.floor(maxRows ?? maxRowsForSize(size, safeZoom)));
 	const buffer = readFileSync(pet.spritesheetPath);
-	const hash = hashFor(buffer, size, safeMaxColumns, safeMaxRows);
+	const hash = hashFor(buffer, size, safeMaxColumns, safeMaxRows, safeZoom);
 	const path = cachePath(pet.slug, hash);
 	const cached = readCachedPet(path);
 	if (cached) return cached;
@@ -311,7 +323,7 @@ export async function renderPetdexPetForColumns(
 			frameWidth,
 			frameHeight,
 		);
-		const target = targetDimensions(size, safeMaxColumns, bounds.width, bounds.height, safeMaxRows);
+		const target = targetDimensions(size, safeMaxColumns, bounds.width, bounds.height, safeMaxRows, safeZoom);
 		const cropped = sliceRaw(
 			decoded.data,
 			decoded.info.width,
@@ -340,6 +352,7 @@ export async function renderPetdexPetForColumns(
 		size,
 		maxColumns: safeMaxColumns,
 		maxRows: safeMaxRows,
+		zoom: safeZoom,
 		frames,
 	};
 	writeCachedPet(path, rendered);

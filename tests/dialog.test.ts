@@ -201,7 +201,7 @@ test("should re-render native and sprite when only placement changes, and distin
 	state.frameIdx = 0;
 	state.imagePetSlug = "test-pet";
 	state.size = "small";
-	terminalSprite.petKey = { slug: "test-pet", size: "small", cols: widgetColumns(), fingerprint: "" };
+	terminalSprite.petKey = { slug: "test-pet", size: "small", cols: widgetColumns(), fingerprint: "", zoom: 1.0 };
 	terminalSprite.nativePet = { frames: { idle: [frame] } } as never;
 	terminalSprite.ansiPet = { frames: { idle: [["ART"]] } } as never;
 	const captured: { opts?: { placement?: string }; lines: string[] }[] = [];
@@ -263,7 +263,7 @@ test("should set left and right via handlePetCommand and persist both axes", asy
 	state.frameIdx = 0;
 	state.imagePetSlug = "test-pet";
 	state.size = "small";
-	terminalSprite.petKey = { slug: "test-pet", size: "small", cols: widgetColumns(), fingerprint: "" };
+	terminalSprite.petKey = { slug: "test-pet", size: "small", cols: widgetColumns(), fingerprint: "", zoom: 1.0 };
 	terminalSprite.ansiPet = { frames: { idle: [["ART"]] } } as never;
 	terminalSprite.nativePet = undefined;
 	const captured: { opts?: { placement?: string }; lines: string[] }[] = [];

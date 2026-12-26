@@ -38,6 +38,17 @@
 
 # Changelog
 
+## 0.2.18 - S5: numeric zoom on presets
+
+- Kept `small`/`large` presets and added `zoom`
+  `0.5`–`2.0` (step `0.1`) in `neopokepetpi.json`
+  plus `/pet zoom <n>` (clamp, persist).
+  Effective size is preset × zoom through
+  `nativeImageBudget`, the ANSI renderer
+  target/maxRows, the ASCII large-art gate,
+  and every cache key. `zoom: 1.0` is exactly
+  v0.2.10.
+
 ## 0.2.17 - S4: dialog placement and position
 
 - Added `extensions/dialog.ts`: `dialog.placement`

@@ -4,6 +4,7 @@
 
 import { statSync } from "node:fs";
 import { join } from "node:path";
+import { clampZoom, loadConfig } from "./config.ts";
 import { loadLocalPetdexPet, type PetdexPet } from "./petdex.ts";
 import { type NativeRenderedPet, prepareNativePetdexPet } from "./petdex-native-renderer.ts";
 import { type RenderedPet, renderPetdexPetForColumns } from "./petdex-renderer.ts";
@@ -15,11 +16,11 @@ import { state } from "./state.ts";
 export const terminalSprite = {
 	ansiPet: undefined as RenderedPet | undefined,
 	nativePet: undefined as NativeRenderedPet | undefined,
-	// Decoded native pet, memoised until slug/size/cols change.
+	// Decoded native pet, memoised until slug/size/cols/zoom change.
 	decodedNativePet: undefined as NativeRenderedPet | undefined,
-	decodedKey: undefined as { slug: string; size: string; cols: number; fingerprint: string } | undefined,
+	decodedKey: undefined as { slug: string; size: string; cols: number; fingerprint: string; zoom: number } | undefined,
 	unsupported: false,
-	petKey: undefined as { slug: string; size: string; cols: number; fingerprint: string } | undefined,
+	petKey: undefined as { slug: string; size: string; cols: number; fingerprint: string; zoom: number } | undefined,
 	preparing: false,
 };
 
@@ -40,6 +41,7 @@ export async function prepareTerminalSprite(): Promise<void> {
 	runtime.activeImagePet = pet;
 	const cols = widgetColumns();
 	const size = state.size;
+	const zoom = clampZoom(loadConfig().zoom);
 	const fingerprint = petFingerprint(pet);
 	// Decoded memo first: it is reachable when nativePet was cleared
 	// externally but the decoded pet survived.
@@ -48,6 +50,7 @@ export async function prepareTerminalSprite(): Promise<void> {
 		terminalSprite.decodedNativePet &&
 		terminalSprite.decodedKey?.slug === pet.slug &&
 		terminalSprite.decodedKey.size === size &&
+		terminalSprite.decodedKey.zoom === zoom &&
 		terminalSprite.decodedKey.cols === cols &&
 		terminalSprite.decodedKey.fingerprint === fingerprint &&
 		supportsNativeImagePets()
@@ -63,6 +66,7 @@ export async function prepareTerminalSprite(): Promise<void> {
 		terminalSprite.petKey &&
 		terminalSprite.petKey.slug === pet.slug &&
 		terminalSprite.petKey.size === size &&
+		terminalSprite.petKey.zoom === zoom &&
 		terminalSprite.petKey.cols === cols &&
 		terminalSprite.petKey.fingerprint === fingerprint
 	) {
@@ -76,6 +80,7 @@ export async function prepareTerminalSprite(): Promise<void> {
 				terminalSprite.decodedNativePet &&
 				terminalSprite.decodedKey?.slug === pet.slug &&
 				terminalSprite.decodedKey.size === size &&
+				terminalSprite.decodedKey.zoom === zoom &&
 				terminalSprite.decodedKey.cols === cols &&
 				terminalSprite.decodedKey.fingerprint === fingerprint
 			) {
@@ -83,12 +88,12 @@ export async function prepareTerminalSprite(): Promise<void> {
 			} else {
 				terminalSprite.nativePet = await prepareNativePetdexPet(pet);
 				terminalSprite.decodedNativePet = terminalSprite.nativePet;
-				terminalSprite.decodedKey = { slug: pet.slug, size, cols, fingerprint };
+				terminalSprite.decodedKey = { slug: pet.slug, size, cols, fingerprint, zoom };
 			}
 			terminalSprite.ansiPet = undefined;
 			terminalSprite.unsupported = false;
 		} else if (supportsTrueColorPets()) {
-			terminalSprite.ansiPet = await renderPetdexPetForColumns(pet, size, cols);
+			terminalSprite.ansiPet = await renderPetdexPetForColumns(pet, size, cols, undefined, zoom);
 			terminalSprite.nativePet = undefined;
 			terminalSprite.decodedNativePet = undefined;
 			terminalSprite.decodedKey = undefined;
@@ -102,14 +107,14 @@ export async function prepareTerminalSprite(): Promise<void> {
 			terminalSprite.ansiPet = undefined;
 			terminalSprite.unsupported = true;
 		}
-		terminalSprite.petKey = { slug: pet.slug, size, cols, fingerprint };
+		terminalSprite.petKey = { slug: pet.slug, size, cols, fingerprint, zoom };
 		runtime.lastRendered = "";
 		callRender();
 	} catch (err) {
 		// Cache the failure: mark unsupported with this pet/size/width so
 		// render()/tick() does not retry and re-notify every 180 ms.
 		terminalSprite.unsupported = true;
-		terminalSprite.petKey = { slug: pet.slug, size, cols, fingerprint };
+		terminalSprite.petKey = { slug: pet.slug, size, cols, fingerprint, zoom };
 		runtime.ctxRef?.ui.notify(
 			`Couldn't prepare terminal sprite: ${err instanceof Error ? err.message : "unknown error"}; showing ASCII.`,
 			"error",

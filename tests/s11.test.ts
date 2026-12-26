@@ -59,7 +59,7 @@ test("should cache terminal-sprite prepare failure in terminal-sprite.ts", () =>
 	// then it marks unsupported with its key
 	assert.match(
 		src,
-		/terminalSprite\.unsupported = true;\s*\n\s*terminalSprite\.petKey = \{ slug: pet\.slug, size, cols, fingerprint \};/,
+		/terminalSprite\.unsupported = true;\s*\n\s*terminalSprite\.petKey = \{ slug: pet\.slug, size, cols, fingerprint, zoom \};/,
 	);
 });
 

@@ -6,7 +6,7 @@
 import { existsSync } from "node:fs";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { awakeInfo, awakePid, isAwake, startAwake, stopAwake } from "./awake.ts";
-import { parseFeedAmount } from "./config.ts";
+import { parseFeedAmount, parseZoom, setZoom } from "./config.ts";
 import { MESSAGES } from "./content.ts";
 import { parseDialogPreset, setDialog } from "./dialog.ts";
 import {
@@ -301,6 +301,19 @@ export const PET_COMMANDS: PetCommandDef[] = [
 			runtime.lastRendered = "";
 			render();
 			return ctx.ui.notify(`Pet size set to ${size}.`, "info");
+		},
+	},
+	{
+		cmd: "zoom",
+		usage: "/pet zoom <n>",
+		description: "Set zoom 0.5–2.0 (step 0.1, persisted; preset × zoom)",
+		handler: async (ctx, value) => {
+			const zoom = parseZoom(value);
+			if (!value || zoom === null) return ctx.ui.notify("Usage: /pet zoom <n> (0.5–2.0)", "error");
+			const saved = setZoom(zoom).zoom;
+			runtime.lastRendered = "";
+			render();
+			return ctx.ui.notify(`Pet zoom set to ${saved} (${state.size} × ${saved}).`, "info");
 		},
 	},
 	{

@@ -55,6 +55,7 @@ pi -e npm:@eldermael/neo-pokepet-pi
 /pet hide | show             toggle the terminal status widget
 /pet help                    show all available commands
 /pet size small|large       set pet size
+/pet zoom <n>               set zoom 0.5–2.0 (step 0.1, persisted)
 /pet caffeinate [reason]    alias for /pet awake
 /pet remove | delete <slug> alias for /pet uninstall
 /pet limits | usage         alias for /pet limit
@@ -112,6 +113,14 @@ Bare `/pet feed` uses that amount; `/pet feed <n>` feeds `n`
 (clamped to `0`–`100`) and saves it as the new default.
 Non-numeric values error without feeding or writing. Unknown
 keys are ignored and invalid values fall back per-field.
+
+Zoom keeps the `small`/`large` preset and multiplies it:
+`zoom` in `neopokepetpi.json` (default `1.0`, step `0.1`,
+clamped `0.5`–`2.0`) and `/pet zoom <n>` persist it.
+Effective size is preset × zoom for native budgets, ANSI
+target width/rows, and the ASCII large-art gate (`small`
+at `2.0` and `large` at `1.0`+ use large art; `large` at
+`0.5` uses small art). `zoom: 1.0` is exactly v0.2.10.
 
 Bars are themed from the live pi theme (OKHSL `vars`, `colors`
 aliases) and configurable per bar in `neopokepetpi.json`:

@@ -4,7 +4,7 @@
 
 import { statSync } from "node:fs";
 import { bar, c, dim } from "./colors.ts";
-import { type BarsConfig, loadConfig } from "./config.ts";
+import { type BarsConfig, clampZoom, loadConfig, usesLargeArt } from "./config.ts";
 import { orderPetLines } from "./dialog.ts";
 import { broadcastState, launchElectron, shouldUseAsciiFallback, stopElectron } from "./electron-manager.ts";
 import { buildFrame, MOOD_COLOR } from "./mons.ts";
@@ -105,7 +105,8 @@ export function renderAsciiFrame(): string[] {
 	const frameIdx = Math.floor(state.frameIdx / 3);
 	const frameOpts = { lively: state.energy > 60, weak: state.energy < 15 };
 	const frame =
-		state.size === "large" && hasLargeArt(state.asciiPetKey)
+		// Effective size: preset × config.zoom; zoom 1.0 keeps v0.2.10 gate.
+		usesLargeArt(state.size, loadConfig().zoom) && hasLargeArt(state.asciiPetKey)
 			? buildLargeFrame(state.asciiPetKey, state.mood, frameIdx, frameOpts)
 			: buildFrame(m, state.mood, frameIdx, frameOpts);
 	const bodyColor = MOOD_COLOR[state.mood] ?? m.color;
@@ -124,7 +125,9 @@ export function render(): void {
 		return;
 	}
 
-	const dialog = loadConfig().dialog;
+	const config = loadConfig();
+	const dialog = config.dialog;
+	const zoom = clampZoom(config.zoom);
 	const maxColumns = widgetColumns();
 	const m = asciiMon();
 	const messageColor =
@@ -143,7 +146,8 @@ export function render(): void {
 			!terminalSprite.petKey ||
 			terminalSprite.petKey.slug !== state.imagePetSlug ||
 			terminalSprite.petKey.cols !== maxColumns ||
-			terminalSprite.petKey.size !== state.size;
+			terminalSprite.petKey.size !== state.size ||
+			terminalSprite.petKey.zoom !== zoom;
 		if (needsPrep) void prepareTerminalSprite();
 
 		const nameColor = 117;
@@ -161,6 +165,8 @@ export function render(): void {
 			if (frame) {
 				const signature = [
 					"native",
+					state.size,
+					zoom,
 					dialog.placement,
 					dialog.position,
 					state.imagePetSlug,
@@ -181,6 +187,7 @@ export function render(): void {
 							statusLines: status,
 							meterLine: meter,
 							terminalRows: process.stdout.rows,
+							zoom,
 							position: dialog.position,
 						}),
 					{ placement: dialog.placement },
@@ -190,7 +197,7 @@ export function render(): void {
 		} else if (terminalSprite.ansiPet) {
 			const frameLines = getRenderedPetFrame(terminalSprite.ansiPet, state.mood, state.frameIdx, state.lastIntent);
 			const lines = orderPetLines(frameLines, extras, dialog.position);
-			const signature = ["text:sprite", dialog.placement, dialog.position, ...lines].join("\n");
+			const signature = ["text:sprite", state.size, zoom, dialog.placement, dialog.position, ...lines].join("\n");
 			if (signature === runtime.lastRendered) return;
 			runtime.lastRendered = signature;
 			lastCheapSignature = "";
@@ -248,6 +255,7 @@ export function render(): void {
 		state.energy > 60,
 		state.energy < 15,
 		state.size,
+		zoom,
 		state.asciiPetKey,
 		state.nick,
 		state.style,
@@ -271,7 +279,7 @@ export function render(): void {
 	const status = statusLines(nameColor, tag, messageColor, maxColumns);
 	const lines = orderPetLines(renderAsciiFrame(), [...status, statusMeterLine()], dialog.position);
 
-	const signature = ["text:ascii", dialog.position, ...lines].join("\n");
+	const signature = ["text:ascii", state.size, zoom, dialog.position, ...lines].join("\n");
 	if (signature === runtime.lastRendered) return;
 	runtime.lastRendered = signature;
 	runtime.ctxRef.ui.setWidget("pokepet", () => buildTextPetWidget({ lines }), { placement: dialog.placement });

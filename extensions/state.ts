@@ -38,6 +38,7 @@ export interface PokeState {
 	frameIdx: number;
 	message: string;
 	visible: boolean;
+	/** Preset only (S5); effective size is preset × config.zoom. */
 	size: "small" | "large";
 	lastActivity: number;
 	lastIntent?: Intent;

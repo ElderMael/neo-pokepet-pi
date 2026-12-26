@@ -3,8 +3,8 @@
  *
  * Precedence: argument > config > built-in default. Unknown keys are
  * ignored; an invalid value falls back per-field, never whole-file.
- * S1 wires `feed.amount`; S3 wires `messages.pets`; later
- * slices reuse this schema.
+ * S1 wires `feed.amount`; S3 wires `messages.pets`; S5 wires
+ * `zoom` (preset × zoom, `state.size` stays the preset).
  */
 
 import { randomBytes } from "node:crypto";
@@ -45,6 +45,35 @@ export function parseFeedAmount(value: string): number | null {
 	if (!/^-?\d+(\.\d+)?$/.test(trimmed)) return null;
 	const parsed = Number(trimmed);
 	return Number.isFinite(parsed) ? parsed : null;
+}
+
+export const MIN_ZOOM = 0.5;
+export const MAX_ZOOM = 2.0;
+export const DEFAULT_ZOOM = 1.0;
+
+/** Clamp to 0.5–2.0 and snap to the 0.1 step; non-finite falls back to 1.0. */
+export function clampZoom(zoom: number): number {
+	if (!Number.isFinite(zoom)) return DEFAULT_ZOOM;
+	const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+	return Math.round(clamped * 10) / 10;
+}
+
+/** Parse a single numeric /pet zoom argument; null when non-numeric. */
+export function parseZoom(value: string): number | null {
+	const trimmed = value.trim();
+	if (!/^-?\d+(\.\d+)?$/.test(trimmed)) return null;
+	const parsed = Number(trimmed);
+	return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Effective preset scale: `small` is 1×, `large` is 2×, times zoom. */
+export function effectiveScale(size: "small" | "large", zoom = DEFAULT_ZOOM): number {
+	return (size === "large" ? 2 : 1) * clampZoom(zoom);
+}
+
+/** ASCII large-art gate: large art once the effective scale reaches 2×. */
+export function usesLargeArt(size: "small" | "large", zoom = DEFAULT_ZOOM): boolean {
+	return effectiveScale(size, zoom) >= 2;
 }
 
 export interface FeedConfig {
@@ -114,7 +143,7 @@ export function defaultConfig(): PokepetConfig {
 		},
 		messages: { pets: {} },
 		dialog: { placement: "belowEditor", position: "below" },
-		zoom: 1.0,
+		zoom: DEFAULT_ZOOM,
 		customBars: [],
 	};
 }
@@ -411,5 +440,12 @@ export function setFeedAmount(amount: number, path = configPath()): PokepetConfi
 	if (!Number.isFinite(amount)) return loadConfig(path); // no-op: no write
 	return updateConfig((config) => {
 		config.feed.amount = clampFeedAmount(amount);
+	}, path);
+}
+
+export function setZoom(zoom: number, path = configPath()): PokepetConfig {
+	if (!Number.isFinite(zoom)) return loadConfig(path); // no-op: no write
+	return updateConfig((config) => {
+		config.zoom = clampZoom(zoom);
 	}, path);
 }
