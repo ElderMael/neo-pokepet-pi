@@ -5,7 +5,7 @@
  * files under ~/.pi/agent/ (pokepet-state.json + pokepet-events.jsonl).
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Intent } from "./content.ts";
@@ -162,6 +162,11 @@ export function saveState(): void {
 export function logEvent(type: string): void {
 	try {
 		mkdirSync(DIR, { recursive: true });
+		// Rotate on write: keep only the last 1000 lines once over 256 KiB.
+		if (existsSync(EVENT_FILE) && statSync(EVENT_FILE).size > 262_144) {
+			const kept = readFileSync(EVENT_FILE, "utf8").split("\n").filter(Boolean).slice(-1000);
+			writeFileSync(EVENT_FILE, kept.map((l) => `${l}\n`).join(""));
+		}
 		appendFileSync(EVENT_FILE, `${JSON.stringify({ t: Date.now(), type })}\n`);
 	} catch {
 		/* best-effort */

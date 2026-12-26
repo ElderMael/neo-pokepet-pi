@@ -26,7 +26,7 @@
  *     accents. Accents are appended at end-of-line, so they never shift columns.
  */
 
-import { EYES, type Mon, type Mood, THOUGHTS, WEAK_EYES } from "./mons.ts";
+import { EYES, type FrameOpts, lift, type Mood, splitEyes, swayFor, THOUGHTS, WEAK_EYES } from "./mons.ts";
 
 interface LargeSprite {
 	/** Multi-line body art. Exactly one `L` and one `R` mark the eye slots. */
@@ -196,15 +196,8 @@ const LARGE: Record<string, LargeSprite> = {
 	},
 };
 
-/** Shift a line right by `n` columns to simulate horizontal motion. */
-const lift = (s: string, n: number): string => (n > 0 ? " ".repeat(n) + s : s);
-
-export interface LargeFrameOpts {
-	/** Full-energy: unlock the wider, bouncier motion range. */
-	lively?: boolean;
-	/** Starving: droop the eyes and damp the motion. */
-	weak?: boolean;
-}
+/** Large frames share the small-frame opts contract. */
+export type LargeFrameOpts = FrameOpts;
 
 /** True when a Pokémon has detailed large art available. */
 export function hasLargeArt(monKey: string): boolean {
@@ -219,55 +212,36 @@ export function hasLargeArt(monKey: string): boolean {
  * energy via `lively`/`weak`, so a starving pet barely moves and a full one
  * really dances. Falls back to Pikachu art for unknown keys.
  */
-export function buildLargeFrame(
-	monKey: string,
-	_mon: Mon,
-	mood: Mood,
-	idx: number,
-	opts: LargeFrameOpts = {},
-): string[] {
-	const sprite = LARGE[monKey] ?? LARGE.pikachu!;
+export function buildLargeFrame(monKey: string, mood: Mood, idx: number, opts: LargeFrameOpts = {}): string[] {
+	const sprite = LARGE[monKey];
+	if (!sprite) throw new Error(`No large art for ${monKey}`);
 	const lively = opts.lively ?? true;
 	const weak = opts.weak ?? false;
 
 	const pool = weak && (mood === "idle" || mood === "working" || mood === "thinking") ? WEAK_EYES : EYES[mood];
 	const e = pool[idx % pool.length]!;
-	const le = e[0] ?? "o";
-	const re = e[2] ?? le;
+	const [le, re] = splitEyes(e);
 
 	// Inject mood eyes (1:1, width-preserving) into the dedicated L/R slots.
 	const lines = sprite.art.map((line) => line.replace("L", le).replace("R", re));
 
 	const { head, acc } = sprite;
-	let sway = 0;
-
+	const sway = swayFor(mood, idx, lively);
 	switch (mood) {
 		case "sleep":
 			if (lines[head] !== undefined) lines[head] += idx % 2 ? "  z" : " z";
 			break;
-
 		case "thinking":
 			if (lines[head] !== undefined) lines[head] += THOUGHTS[idx % THOUGHTS.length]!;
-			sway = [0, 1, 1, 0][idx % 4]!;
 			break;
-
 		case "working":
 			if (lines[acc] !== undefined && idx % 2) lines[acc] += " *";
-			sway = lively ? idx % 2 : 0;
 			break;
-
 		case "happy":
 			if (lines[acc] !== undefined) lines[acc] += idx % 2 ? " ✦" : " !";
-			sway = (lively ? [0, 1, 2, 1] : [0, 1, 0, 1])[idx % 4]!;
 			break;
-
-		case "panic":
-			sway = [0, 2, 0, 1][idx % 4]!;
-			break;
-
 		case "guard":
 			if (lines[head] !== undefined && idx % 4 === 0) lines[head] += "  ☕";
-			sway = idx % 2;
 			break;
 	}
 

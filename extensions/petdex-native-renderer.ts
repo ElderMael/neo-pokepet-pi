@@ -3,7 +3,6 @@
  * native terminal image renderer.
  */
 
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -12,13 +11,13 @@ import type { Intent } from "./content.ts";
 import type { Mood } from "./mons.ts";
 import { isValidSlug, type PetdexPet, resolveContainedPath } from "./petdex.ts";
 import {
-	PETDEX_ATLAS_COLS,
-	PETDEX_ATLAS_ROWS,
-	PETDEX_FRAME_COUNTS,
-	PETDEX_STATES,
+	PETDEX_STATES as ATLAS_STATES,
+	hashAtlas,
+	iterateAtlasFrames,
 	type PetdexState,
-	selectPetdexState,
-} from "./petdex-renderer.ts";
+	validateAtlasDimensions,
+} from "./petdex-atlas.ts";
+import { PETDEX_STATES, pruneCacheDir, selectPetdexState } from "./petdex-renderer.ts";
 
 export interface NativePetdexFrame {
 	base64: string;
@@ -51,11 +50,10 @@ interface CachedNativePet {
 	frames: Record<PetdexState, CachedNativeFrame[]>;
 }
 
-const CACHE_VERSION = 1;
 const CACHE_DIR = join(homedir(), ".pi", "agent", "pokepet-cache", "petdex-native");
 
 function hashFor(buffer: Buffer): string {
-	return createHash("sha256").update(String(CACHE_VERSION)).update(buffer).digest("hex").slice(0, 20);
+	return hashAtlas(buffer);
 }
 
 function cacheDir(slug: string, hash: string): string {
@@ -122,6 +120,7 @@ export function writeCachedNativePet(path: string, rendered: NativeRenderedPet):
 			frames: cachedFrames,
 		};
 		writeFileSync(path, JSON.stringify(cached));
+		pruneCacheDir(CACHE_DIR);
 	} catch {
 		/* cache is best-effort */
 	}
@@ -135,30 +134,17 @@ export async function prepareNativePetdexPet(pet: PetdexPet): Promise<NativeRend
 	if (cached) return cached;
 
 	const metadata = await sharp(buffer).metadata();
-	if (!metadata.width || !metadata.height) throw new Error("spritesheet dimensions could not be read");
-	if (metadata.width % PETDEX_ATLAS_COLS !== 0 || metadata.height % PETDEX_ATLAS_ROWS !== 0) {
-		throw new Error(`spritesheet must be an ${PETDEX_ATLAS_COLS}x${PETDEX_ATLAS_ROWS} atlas`);
-	}
-
-	const frameWidth = metadata.width / PETDEX_ATLAS_COLS;
-	const frameHeight = metadata.height / PETDEX_ATLAS_ROWS;
+	const { frameWidth, frameHeight } = validateAtlasDimensions(metadata.width ?? 0, metadata.height ?? 0);
 	const frames = {} as Record<PetdexState, NativePetdexFrame[]>;
-
-	for (let row = 0; row < PETDEX_STATES.length; row++) {
-		const state = PETDEX_STATES[row]!;
-		frames[state] = [];
-		for (let col = 0; col < PETDEX_FRAME_COUNTS[state]; col++) {
-			const png = await sharp(buffer)
-				.extract({ left: col * frameWidth, top: row * frameHeight, width: frameWidth, height: frameHeight })
-				.png()
-				.toBuffer();
-			frames[state].push({
-				base64: png.toString("base64"),
-				filename: `${state}-${col}.png`,
-				width: frameWidth,
-				height: frameHeight,
-			});
-		}
+	for (const state of ATLAS_STATES) frames[state] = [];
+	for (const frame of iterateAtlasFrames(frameWidth, frameHeight)) {
+		const png = await sharp(buffer).extract(frame).png().toBuffer();
+		frames[frame.state]!.push({
+			base64: png.toString("base64"),
+			filename: `${frame.state}-${frame.col}.png`,
+			width: frameWidth,
+			height: frameHeight,
+		});
 	}
 
 	const rendered: NativeRenderedPet = {

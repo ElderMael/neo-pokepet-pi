@@ -6,27 +6,32 @@
  * background colour. Transparent pixels are left as spaces.
  */
 
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
 import type { Intent } from "./content.ts";
 import type { Mood } from "./mons.ts";
 import type { PetdexPet } from "./petdex.ts";
+import {
+	hashAtlas,
+	iterateAtlasFrames,
+	PETDEX_STATES,
+	type PetdexState,
+	selectPetdexState,
+	validateAtlasDimensions,
+} from "./petdex-atlas.ts";
 
-export type PetdexState =
-	| "idle"
-	| "runRight"
-	| "runLeft"
-	| "wave"
-	| "jump"
-	| "failed"
-	| "waiting"
-	| "running"
-	| "review";
+export {
+	PETDEX_ATLAS_COLS,
+	PETDEX_ATLAS_ROWS,
+	PETDEX_FRAME_COUNTS,
+	PETDEX_STATES,
+	selectPetdexState,
+} from "./petdex-atlas.ts";
+
+export type { PetdexState };
 export type RenderSize = "small" | "large";
-
 export interface RenderedPet {
 	slug: string;
 	displayName: string;
@@ -35,60 +40,30 @@ export interface RenderedPet {
 	maxRows: number;
 	frames: Record<PetdexState, string[][]>;
 }
-
-export const PETDEX_STATES: PetdexState[] = [
-	"idle",
-	"runRight",
-	"runLeft",
-	"wave",
-	"jump",
-	"failed",
-	"waiting",
-	"running",
-	"review",
-];
-export const PETDEX_FRAME_COUNTS: Record<PetdexState, number> = {
-	idle: 6,
-	runRight: 8,
-	runLeft: 8,
-	wave: 4,
-	jump: 5,
-	failed: 8,
-	waiting: 6,
-	running: 6,
-	review: 6,
-};
-export const PETDEX_ATLAS_ROWS = 9;
-export const PETDEX_ATLAS_COLS = 8;
-const CACHE_VERSION = 7;
 const CACHE_DIR = join(homedir(), ".pi", "agent", "pokepet-cache", "petdex");
+export function pruneCacheDir(dir: string, maxAgeMs = 7 * 86_400_000, maxEntries = 200): void {
+	try {
+		const files: { path: string; mtime: number }[] = [];
+		const walk = (d: string): void => {
+			for (const entry of readdirSync(d, { withFileTypes: true })) {
+				const full = join(d, entry.name);
+				if (entry.isDirectory()) walk(full);
+				else if (entry.isFile()) files.push({ path: full, mtime: statSync(full).mtimeMs });
+			}
+		};
+		walk(dir);
+		const now = Date.now();
+		const fresh = files.filter((f) => now - f.mtime <= maxAgeMs);
+		for (const f of files) if (now - f.mtime > maxAgeMs) unlinkSync(f.path);
+		fresh.sort((a, b) => a.mtime - b.mtime);
+		for (const f of fresh.slice(0, Math.max(0, fresh.length - maxEntries))) unlinkSync(f.path);
+	} catch {
+		/* best-effort */
+	}
+}
 const RESET = "\x1b[0m";
 const ESC = String.fromCharCode(27);
 const ALPHA_THRESHOLD = 16;
-
-export function selectPetdexState(mood: Mood, intent?: Intent): PetdexState {
-	if (mood === "working" && intent === "review") return "review";
-	switch (mood) {
-		case "idle":
-		case "sleep":
-			return "idle";
-		case "talking":
-			return "wave";
-		case "thinking":
-			return "review";
-		case "working":
-			return "runRight";
-		case "happy":
-		case "hatch":
-			return "jump";
-		case "panic":
-			return "failed";
-		case "guard":
-			return "waiting";
-		case "running":
-			return "running";
-	}
-}
 
 export function getRenderedPetFrame(rendered: RenderedPet, mood: Mood, idx: number, intent?: Intent): string[] {
 	// working uses rows 1-2 (runRight/runLeft), alternating by idx, agreeing
@@ -195,14 +170,7 @@ function targetDimensions(
 }
 
 function hashFor(buffer: Buffer, size: RenderSize, maxColumns: number, maxRows: number): string {
-	return createHash("sha256")
-		.update(String(CACHE_VERSION))
-		.update(size)
-		.update(String(maxColumns))
-		.update(String(maxRows))
-		.update(buffer)
-		.digest("hex")
-		.slice(0, 20);
+	return hashAtlas(buffer, size, maxColumns, maxRows);
 }
 
 function cachePath(slug: string, hash: string): string {
@@ -261,6 +229,7 @@ function writeCachedPet(path: string, rendered: RenderedPet): void {
 	try {
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, JSON.stringify(rendered));
+		pruneCacheDir(CACHE_DIR);
 	} catch {
 		/* cache is best-effort */
 	}
@@ -285,20 +254,13 @@ export async function renderPetdexPetForColumns(
 	if (cached) return cached;
 
 	const metadata = await sharp(buffer).metadata();
-	if (!metadata.width || !metadata.height) throw new Error("spritesheet dimensions could not be read");
-	if (metadata.width % PETDEX_ATLAS_COLS !== 0 || metadata.height % PETDEX_ATLAS_ROWS !== 0) {
-		throw new Error(`spritesheet must be an ${PETDEX_ATLAS_COLS}x${PETDEX_ATLAS_ROWS} atlas`);
-	}
-
-	const frameWidth = metadata.width / PETDEX_ATLAS_COLS;
-	const frameHeight = metadata.height / PETDEX_ATLAS_ROWS;
+	const { frameWidth, frameHeight } = validateAtlasDimensions(metadata.width ?? 0, metadata.height ?? 0);
 	const frames = {} as Record<PetdexState, string[][]>;
+	for (const state of PETDEX_STATES) frames[state] = [];
 
-	for (let row = 0; row < PETDEX_STATES.length; row++) {
-		const state = PETDEX_STATES[row]!;
-		frames[state] = [];
-		for (let col = 0; col < PETDEX_FRAME_COUNTS[state]; col++) {
-			const frame = { left: col * frameWidth, top: row * frameHeight, width: frameWidth, height: frameHeight };
+	for (const frame of iterateAtlasFrames(frameWidth, frameHeight)) {
+		{
+			const state = frame.state;
 			const frameRaw = await sharp(buffer).extract(frame).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 			const padding = Math.max(2, Math.round(Math.min(frameWidth, frameHeight) * 0.04));
 			const bounds = visiblePixelBounds(frameRaw.data, frameRaw.info.width, frameRaw.info.height, padding);

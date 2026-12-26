@@ -37,5 +37,5 @@ test("should route /pet size large through buildLargeFrame", async () => {
 	assert.match(index, /buildLargeFrame\(state\.asciiPetKey/);
 	assert.equal(hasLargeArt("pikachu"), true);
 	assert.equal(hasLargeArt("missingno"), false);
-	assert.ok(buildLargeFrame("pikachu", { name: "Pikachu" } as never, "idle", 0).length > 3);
+	assert.ok(buildLargeFrame("pikachu", "idle", 0).length > 3);
 });

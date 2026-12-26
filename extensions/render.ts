@@ -70,7 +70,7 @@ export function renderAsciiFrame(): string[] {
 	const frameOpts = { lively: state.energy > 60, weak: state.energy < 15 };
 	const frame =
 		state.size === "large" && hasLargeArt(state.asciiPetKey)
-			? buildLargeFrame(state.asciiPetKey, m, state.mood, frameIdx, frameOpts)
+			? buildLargeFrame(state.asciiPetKey, state.mood, frameIdx, frameOpts)
 			: buildFrame(m, state.mood, frameIdx, frameOpts);
 	const bodyColor = MOOD_COLOR[state.mood] ?? m.color;
 	return frame.map((line) => c(bodyColor, line));

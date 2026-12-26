@@ -135,7 +135,33 @@ export const WEAK_EYES = ["-.-", "u.u"];
 export const THOUGHTS = ["", " .", " ..", " ...", " 💭"];
 
 /** Shift a line right by `n` columns to simulate horizontal motion. */
-const lift = (s: string, n: number): string => (n > 0 ? " ".repeat(n) + s : s);
+export const lift = (s: string, n: number): string => (n > 0 ? " ".repeat(n) + s : s);
+
+/** Shared sway table for both small and large frames. */
+export function swayFor(mood: Mood, idx: number, lively: boolean): number {
+	switch (mood) {
+		case "working":
+		case "running":
+			return lively ? idx % 2 : 0;
+		case "thinking":
+			return [0, 1, 1, 0][idx % 4]!;
+		case "happy":
+			return (lively ? [0, 1, 2, 1] : [0, 1, 0, 1])[idx % 4]!;
+		case "panic":
+			return [0, 2, 0, 1][idx % 4]!;
+		case "guard":
+			return idx % 2;
+		default:
+			return 0;
+	}
+}
+
+/** Typed eye contract: an eyes string is exactly 3 chars, e.g. "o.o". */
+export type EyesString = string & { readonly length: 3 };
+export function splitEyes(eyes: string): [string, string] {
+	if (eyes.length !== 3) throw new Error(`eyes string must be exactly 3 chars, got ${JSON.stringify(eyes)}`);
+	return [eyes[0]!, eyes[2]!];
+}
 
 export interface FrameOpts {
 	/** Full-energy: unlock the wider, bouncier motion range. */
