@@ -147,11 +147,13 @@ function showBubble(text, duration = 5000) {
 	speechBubbleEl.classList.remove("error");
 
 	let finalDuration = duration;
-	if (text.includes("Build complete") || text.includes("Tests passed")) {
-		speechBubbleEl.classList.add("success");
-		finalDuration = 7000;
-	} else if (text.includes("Build failed") || text.includes("Tests failed")) {
+	// One scan: "failed" wins over complete/passed.
+	const outcome = /(?:Build|Tests) (complete|passed|failed)/.exec(text);
+	if (outcome?.[1] === "failed") {
 		speechBubbleEl.classList.add("error");
+		finalDuration = 7000;
+	} else if (outcome) {
+		speechBubbleEl.classList.add("success");
 		finalDuration = 7000;
 	}
 

@@ -460,3 +460,119 @@ test("should lower each process line once and match via execFileSync ps args", a
 	assert.ok(matches.length >= 1 && matches.length <= 5);
 	assert.ok(matches.every((m) => /node/i.test(m.name)));
 });
+
+test("should evict the pet cache only once when at capacity (#49)", () => {
+	// given: loadLocalPetdexPet source
+	const src = readFileSync(join(repoRoot, "extensions/petdex.ts"), "utf8");
+	const fn = src.slice(src.indexOf("export function loadLocalPetdexPet"), src.indexOf("\nexport function listLocal"));
+	// when: counting eviction guards
+	// then: one eviction, not the duplicate
+	assert.equal((fn.match(/petCache\.size >= 100/g) ?? []).length, 1);
+});
+
+test("should hoist ANSI regexes and read RGBA bytes without per-pixel objects (#49)", async () => {
+	// given: renderRgbaToAnsiLines / trimTransparentMargins / stripAnsi sources
+	const src = readFileSync(join(repoRoot, "extensions/petdex-renderer.ts"), "utf8");
+	const fn = src.slice(src.indexOf("export function renderRgbaToAnsiLines"), src.indexOf("function targetWidth"));
+	const { stripAnsi, visibleWidth } = await import("../extensions/petdex-renderer.ts");
+	// when: rendering and stripping
+	// then: no new RegExp or pixel() call, and behaviour is unchanged
+	assert.equal((fn.match(/new RegExp/g) ?? []).length, 0);
+	assert.doesNotMatch(fn, /pixel\(/);
+	assert.match(src, /const ANSI_PATTERN = new RegExp/);
+	assert.equal(stripAnsi("\x1b[38;2;1;2;3mhi\x1b[0m"), "hi");
+	assert.equal(visibleWidth("\x1b[38;2;1;2;3mhi\x1b[0m"), 2);
+});
+
+test("should re-assert always-on-top on blur only, with no interval (#49)", () => {
+	// given: electron main.cjs
+	const src = readFileSync(join(repoRoot, "extensions/electron/main.cjs"), "utf8");
+	// when: inspecting the guard
+	// then: no timer, but the blur handler remains
+	assert.doesNotMatch(src, /setInterval|onTopTimer|startAlwaysOnTopGuard/);
+	assert.match(src, /mainWindow\.on\("blur", reassertAlwaysOnTop\)/);
+});
+
+test("should compute basename once and clear the motion watchdog after one re-arm (#49)", () => {
+	// given: index.ts tool_call and session_start sources
+	const src = readFileSync(join(repoRoot, "extensions/index.ts"), "utf8");
+	const handler = src.slice(src.indexOf("if (/^(write|edit"), src.indexOf('if (tool === "bash")'));
+	// when: handling an edit tool call
+	// then: one basename, and the watchdog clears itself after a change
+	assert.equal((handler.match(/basename\(path\)/g) ?? []).length, 1);
+	assert.match(src, /clearInterval\(runtime\.motionWatchdog!\)[\s\S]*?runtime\.motionWatchdog = null;/);
+});
+
+test("should count stats types in a single pass over the last 24h (#49)", () => {
+	// given: the stats handler source
+	const src = readFileSync(join(repoRoot, "extensions/commands.ts"), "utf8");
+	const handler = src.slice(src.indexOf('cmd: "stats"'), src.indexOf('cmd: "status"'));
+	// when: counting
+	// then: one loop, no per-type filter
+	assert.match(handler, /for \(const event of evs\)/);
+	assert.doesNotMatch(handler, /\.filter\(\(event\) => event\.type === type\)/);
+	assert.equal((handler.match(/counts\[event\.type\] =/g) ?? []).length, 1);
+});
+
+test("should validate buildFrame eyes by length, discarding no splitEyes results (#49)", async () => {
+	// given: buildFrame source and a frame
+	const src = readFileSync(join(repoRoot, "extensions/mons.ts"), "utf8");
+	const fn = src.slice(src.indexOf("export function buildFrame"), src.indexOf("\nexport function"));
+	const { buildFrame, MON } = await import("../extensions/mons.ts");
+	// when: building a frame
+	// then: no splitEyes call, and the frame still builds
+	assert.doesNotMatch(fn, /splitEyes|void leftEye|void rightEye/);
+	assert.equal(buildFrame(MON.pikachu!, "idle", 0).length, 3);
+});
+
+test("should splice large-frame eyes at cached slot indices (#49)", async () => {
+	// given: buildLargeFrame source and a frame
+	const src = readFileSync(join(repoRoot, "extensions/sprites.ts"), "utf8");
+	const fn = src.slice(src.indexOf("export function buildLargeFrame"));
+	const { buildLargeFrame } = await import("../extensions/sprites.ts");
+	// when: building a large frame
+	// then: no per-line replace, and the L/R slots are filled
+	assert.doesNotMatch(fn, /\.replace\("L"/);
+	assert.doesNotMatch(fn, /\.replace\("R"/);
+	assert.match(fn, /eyeSlots\(sprite\)/);
+	const frame = buildLargeFrame("pikachu", "idle", 0).join("\n");
+	assert.doesNotMatch(frame, /[LR]/);
+});
+
+test("should memoise workingPool and reuse now in tick (#49)", async () => {
+	// given: workingPool / tick sources
+	const content = readFileSync(join(repoRoot, "extensions/content.ts"), "utf8");
+	const controller = readFileSync(join(repoRoot, "extensions/pet-controller.ts"), "utf8");
+	const tick = controller.slice(
+		controller.indexOf("export function tick"),
+		controller.indexOf("export function noteEdit"),
+	);
+	const { workingMessage } = await import("../extensions/content.ts");
+	// when: picking a working line and ticking
+	// then: the pool is cached, tick reads Date.now once, and lines still pick
+	assert.match(content, /workingPoolCache\.get\(key\)/);
+	assert.match(content, /workingPoolCache\.set\(key, pool\)/);
+	assert.equal((tick.match(/Date\.now\(\)/g) ?? []).length, 1);
+	assert.match(tick, /const since = now - state\.lastActivity;/);
+	assert.ok(workingMessage("pikachu", "working").length > 0);
+});
+
+test("should classify bubble outcomes with one regex scan (#49)", () => {
+	// given: showBubble source
+	const src = readFileSync(join(repoRoot, "extensions/electron/renderer.js"), "utf8");
+	const fn = src.slice(src.indexOf("function showBubble"), src.indexOf("// Animation properties"));
+	// when: classifying
+	// then: one exec, no per-phrase includes
+	assert.equal((fn.match(/\.includes\(/g) ?? []).length, 0);
+	assert.ok(fn.includes("/(?:Build|Tests) (complete|passed|failed)/.exec(text)"));
+});
+
+test("should fetch the base branch only when its ref is missing (#49)", () => {
+	// given: getModifiedFiles source
+	const src = readFileSync(join(repoRoot, "scripts/check-version-bump.js"), "utf8");
+	const fn = src.slice(src.indexOf("function getModifiedFiles"), src.indexOf("function shouldRunReleaseChecks"));
+	// when: retrieving modified files
+	// then: show-ref guards the fetch
+	assert.match(fn, /git show-ref --verify --quiet refs\/remotes\/origin\//);
+	assert.ok(fn.indexOf("git show-ref") < fn.indexOf("git fetch"));
+});

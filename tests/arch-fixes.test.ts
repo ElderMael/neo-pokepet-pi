@@ -25,7 +25,7 @@ test("should share one working contract and EyesString validation", async () => 
 	assert.equal(selectPetdexStateForFrame("working", 0), "runRight");
 	assert.equal(selectPetdexStateForFrame("working", 1), "runLeft");
 	assert.equal(selectPetdexStateForFrame("working", 0, "review"), "review");
-	assert.match(read("extensions/mons.ts"), /splitEyes\(e\)/);
+	assert.match(read("extensions/mons.ts"), /e\.length !== 3/);
 	assert.ok(buildFrame(MON.pikachu!, "idle", 0).length === 3);
 });
 

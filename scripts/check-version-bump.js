@@ -32,11 +32,15 @@ function isVersionBumped(baseVal, newVal) {
 // Helper to get all modified files compared to the base branch
 function getModifiedFiles(baseBranch) {
 	try {
-		// Ensure base branch is fetched first to allow diffing
+		// Fetch the base branch only when its ref is not already present.
 		try {
-			execSync(`git fetch origin ${baseBranch} --depth=1`, { stdio: "ignore" });
-		} catch (fetchErr) {
-			console.warn(`⚠️ Warning: Could not fetch base branch origin/${baseBranch}: ${fetchErr.message.trim()}`);
+			execSync(`git show-ref --verify --quiet refs/remotes/origin/${baseBranch}`, { stdio: "ignore" });
+		} catch {
+			try {
+				execSync(`git fetch origin ${baseBranch} --depth=1`, { stdio: "ignore" });
+			} catch (fetchErr) {
+				console.warn(`⚠️ Warning: Could not fetch base branch origin/${baseBranch}: ${fetchErr.message.trim()}`);
+			}
 		}
 
 		// 1. Get uncommitted files

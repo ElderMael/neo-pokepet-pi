@@ -44,7 +44,6 @@ if (isMac) {
 let mainWindow = null;
 let port = 0;
 let launchToken = "";
-let onTopTimer = null;
 
 // The strongest practical stacking level on each platform.
 const TOP_LEVEL = "screen-saver";
@@ -63,20 +62,6 @@ function reassertAlwaysOnTop() {
 	// Windows honor always-on-top natively, so we never churn them.
 	if (isLinux) {
 		mainWindow.moveTop();
-	}
-}
-
-function startAlwaysOnTopGuard() {
-	if (onTopTimer) return;
-	// Only Linux needs continuous re-assertion; macOS/Windows honor it natively.
-	if (!isLinux) return;
-	onTopTimer = setInterval(reassertAlwaysOnTop, 1500);
-}
-
-function stopAlwaysOnTopGuard() {
-	if (onTopTimer) {
-		clearInterval(onTopTimer);
-		onTopTimer = null;
 	}
 }
 
@@ -163,7 +148,6 @@ function createWindow() {
 	mainWindow.once("ready-to-show", () => {
 		mainWindow.show();
 		reassertAlwaysOnTop();
-		startAlwaysOnTopGuard();
 	});
 
 	// Linux WMs often steal the top spot on blur — re-claim it. macOS/Windows
@@ -188,7 +172,6 @@ function createWindow() {
 	});
 
 	mainWindow.on("closed", () => {
-		stopAlwaysOnTopGuard();
 		mainWindow = null;
 	});
 }

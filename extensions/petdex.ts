@@ -228,7 +228,6 @@ export function loadLocalPetdexPet(slug: string): PetdexPet | undefined {
 		const pet = { slug: safeSlug, dir, metadata, spritesheetPath };
 		try {
 			if (petCache.size >= 100) petCache.delete(petCache.keys().next().value!);
-			if (petCache.size >= 100) petCache.delete(petCache.keys().next().value!);
 			petCache.set(safeSlug, {
 				pet,
 				petJson: fingerprintOf(petJsonPath),

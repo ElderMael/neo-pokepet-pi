@@ -185,9 +185,7 @@ export function buildFrame(mon: Mon, mood: Mood, idx: number, opts: FrameOpts = 
 	const pool = weak && (mood === "idle" || mood === "working" || mood === "thinking") ? WEAK_EYES : EYES[mood];
 	const e = pool[idx % pool.length]!;
 	// Validate the 3-char contract before mon.mid() consumes it.
-	const [leftEye, rightEye] = splitEyes(e);
-	void leftEye;
-	void rightEye;
+	if (e.length !== 3) throw new Error(`eyes string must be exactly 3 chars, got ${JSON.stringify(e)}`);
 
 	let top = mon.top;
 	let mid = mon.mid(e);

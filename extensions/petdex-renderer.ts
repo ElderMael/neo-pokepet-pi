@@ -71,6 +71,9 @@ export function pruneCacheDir(dir: string, maxAgeMs = 7 * 86_400_000, maxEntries
 }
 const RESET = "\x1b[0m";
 const ESC = String.fromCharCode(27);
+// Hoisted: compiled once, not per call.
+const ANSI_PATTERN = new RegExp(`${ESC}\\[[0-9;]*m`, "g");
+const TRAILING_RESET_PATTERN = new RegExp(`\\s+${ESC}\\[0m$`);
 const ALPHA_THRESHOLD = 16;
 
 export function getRenderedPetFrame(rendered: RenderedPet, mood: Mood, idx: number, intent?: Intent): string[] {
@@ -89,16 +92,6 @@ function bg(r: number, g: number, b: number): string {
 	return `\x1b[48;2;${r};${g};${b}m`;
 }
 
-function pixel(data: Buffer, width: number, x: number, y: number): { r: number; g: number; b: number; a: number } {
-	const i = (y * width + x) * 4;
-	return {
-		r: data[i] ?? 0,
-		g: data[i + 1] ?? 0,
-		b: data[i + 2] ?? 0,
-		a: data[i + 3] ?? 0,
-	};
-}
-
 export function renderRgbaToAnsiLines(data: Buffer, width: number, height: number): string[] {
 	const lines: string[] = [];
 	const evenHeight = height % 2 === 0 ? height : height - 1;
@@ -106,17 +99,18 @@ export function renderRgbaToAnsiLines(data: Buffer, width: number, height: numbe
 	for (let y = 0; y < evenHeight; y += 2) {
 		let line = "";
 		for (let x = 0; x < width; x++) {
-			const top = pixel(data, width, x, y);
-			const bottom = pixel(data, width, x, y + 1);
-			const topOn = top.a >= ALPHA_THRESHOLD;
-			const bottomOn = bottom.a >= ALPHA_THRESHOLD;
+			// Read RGBA bytes directly: no per-pixel object allocation.
+			const top = (y * width + x) * 4;
+			const bottom = top + width * 4;
+			const topOn = (data[top + 3] ?? 0) >= ALPHA_THRESHOLD;
+			const bottomOn = (data[bottom + 3] ?? 0) >= ALPHA_THRESHOLD;
 
 			if (topOn && bottomOn) {
-				line += `${fg(top.r, top.g, top.b)}${bg(bottom.r, bottom.g, bottom.b)}▀`;
+				line += `${fg(data[top] ?? 0, data[top + 1] ?? 0, data[top + 2] ?? 0)}${bg(data[bottom] ?? 0, data[bottom + 1] ?? 0, data[bottom + 2] ?? 0)}▀`;
 			} else if (topOn) {
-				line += `${fg(top.r, top.g, top.b)}▀`;
+				line += `${fg(data[top] ?? 0, data[top + 1] ?? 0, data[top + 2] ?? 0)}▀`;
 			} else if (bottomOn) {
-				line += `${fg(bottom.r, bottom.g, bottom.b)}▄`;
+				line += `${fg(data[bottom] ?? 0, data[bottom + 1] ?? 0, data[bottom + 2] ?? 0)}▄`;
 			} else {
 				line += " ";
 			}
@@ -128,18 +122,15 @@ export function renderRgbaToAnsiLines(data: Buffer, width: number, height: numbe
 }
 
 function trimTransparentMargins(lines: string[]): string[] {
-	const ansiPattern = new RegExp(`${ESC}\\[[0-9;]*m`, "g");
-	const trailingResetPattern = new RegExp(`\\s+${ESC}\\[0m$`);
-	const useful = lines.map((line) => line.replace(ansiPattern, ""));
+	const useful = lines.map((line) => line.replace(ANSI_PATTERN, ""));
 	const first = useful.findIndex((line) => line.trim().length > 0);
 	const last = useful.findLastIndex((line) => line.trim().length > 0);
 	if (first === -1 || last === -1) return [];
-	return lines.slice(first, last + 1).map((line) => line.replace(trailingResetPattern, RESET));
+	return lines.slice(first, last + 1).map((line) => line.replace(TRAILING_RESET_PATTERN, RESET));
 }
 
 export function stripAnsi(text: string): string {
-	const ansiPattern = new RegExp(`${ESC}\\[[0-9;]*m`, "g");
-	return text.replace(ansiPattern, "");
+	return text.replace(ANSI_PATTERN, "");
 }
 
 export function visibleWidth(text: string): number {

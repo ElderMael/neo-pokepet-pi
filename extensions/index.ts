@@ -98,6 +98,9 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 					if (ms !== lastTickMs) {
 						lastTickMs = ms;
 						armTick();
+						// One-shot: stop polling forever after the first re-arm.
+						clearInterval(runtime.motionWatchdog!);
+						runtime.motionWatchdog = null;
 					}
 				}, 1000);
 			}
@@ -170,9 +173,9 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 			const inFlow = noteEdit();
 			logEvent("edit");
 			state.lastIntent = undefined;
-			setWorkingLine("file", path ? basename(path) : undefined);
-			if (inFlow) return setMood("happy", { message: "flow state! beautiful~ ✦" });
 			const fname = path ? basename(path) : "";
+			setWorkingLine("file", fname || undefined);
+			if (inFlow) return setMood("happy", { message: "flow state! beautiful~ ✦" });
 			return setMood("working", {
 				message: fname ? `✎ ${fname}` : pick(FILE_REACT[path ? fileCategory(path) : "code"]),
 			});

@@ -196,6 +196,16 @@ const LARGE: Record<string, LargeSprite> = {
 	},
 };
 
+const eyeSlotCache = new WeakMap<LargeSprite, { left: number; right: number }[]>();
+/** L/R slot indices per art line, found once per sprite, reused per frame. */
+function eyeSlots(sprite: LargeSprite): { left: number; right: number }[] {
+	const cached = eyeSlotCache.get(sprite);
+	if (cached) return cached;
+	const slots = sprite.art.map((line) => ({ left: line.indexOf("L"), right: line.indexOf("R") }));
+	eyeSlotCache.set(sprite, slots);
+	return slots;
+}
+
 /** Large frames share the small-frame opts contract. */
 export type LargeFrameOpts = FrameOpts;
 
@@ -221,8 +231,14 @@ export function buildLargeFrame(monKey: string, mood: Mood, idx: number, opts: L
 	const e = pool[idx % pool.length]!;
 	const [le, re] = splitEyes(e);
 
-	// Inject mood eyes (1:1, width-preserving) into the dedicated L/R slots.
-	const lines = sprite.art.map((line) => line.replace("L", le).replace("R", re));
+	// Inject mood eyes (1:1, width-preserving) into the dedicated L/R slots,
+	// splicing at slot indices found once per sprite, not scanning per frame.
+	const lines = sprite.art.map((line, i) => {
+		const slot = eyeSlots(sprite)[i];
+		if (!slot) return line;
+		const withLeft = slot.left >= 0 ? line.slice(0, slot.left) + le + line.slice(slot.left + 1) : line;
+		return slot.right >= 0 ? withLeft.slice(0, slot.right) + re + withLeft.slice(slot.right + 1) : withLeft;
+	});
 
 	const { head, acc } = sprite;
 	const sway = swayFor(mood, idx, lively);

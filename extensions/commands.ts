@@ -363,8 +363,10 @@ export const PET_COMMANDS: PetCommandDef[] = [
 		handler: async (ctx, _value) => {
 			const evs = readEvents();
 			const dayAgo = Date.now() - 86_400_000;
-			const last = evs.filter((event) => event.t >= dayAgo);
-			const n = (type: string) => last.filter((event) => event.type === type).length;
+			// Single pass over the last 24h, counting each type once.
+			const counts: Record<string, number> = {};
+			for (const event of evs) if (event.t >= dayAgo) counts[event.type] = (counts[event.type] ?? 0) + 1;
+			const n = (type: string) => counts[type] ?? 0;
 			const id = isPetdexStyle() ? state.imagePetSlug || "Petdex" : state.asciiPetKey;
 			const pers = getPetPersonality(id, state.nick);
 			const met = new Date(state.firstMet).toISOString().slice(0, 10);

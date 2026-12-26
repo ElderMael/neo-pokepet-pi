@@ -96,7 +96,7 @@ export function tick(): void {
 	state.frameIdx++;
 	addEnergy(-elapsed * ENERGY_DECAY_PER_MS);
 
-	const since = Date.now() - state.lastActivity;
+	const since = now - state.lastActivity;
 	const busy = state.mood === "talking" || state.mood === "thinking" || state.mood === "working";
 	if (busy && !state.toolActive && since > 1500) {
 		setMood("idle");

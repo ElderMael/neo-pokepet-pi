@@ -143,8 +143,18 @@ const WORKING_VOICES: Record<string, string[]> = {
 	],
 };
 
+const workingPoolCache = new Map<string, string[]>();
 function workingPool(monKey: string, phase: WorkingPhase): string[] {
-	return [...(WORKING_BASE[phase] ?? WORKING_BASE.working), ...(WORKING_VOICES[monKey] ?? WORKING_VOICES.pikachu)];
+	// Memoised: the voice tables are static, so build each pool once.
+	const key = `${monKey}\0${phase}`;
+	const cached = workingPoolCache.get(key);
+	if (cached) return cached;
+	const pool = [
+		...(WORKING_BASE[phase] ?? WORKING_BASE.working),
+		...(WORKING_VOICES[monKey] ?? WORKING_VOICES.pikachu),
+	];
+	workingPoolCache.set(key, pool);
+	return pool;
 }
 
 export function workingMessage(monKey: string, phase: WorkingPhase, detail?: string): string {
