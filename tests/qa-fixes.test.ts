@@ -31,10 +31,10 @@ test("should invalidate pet cache on same-mtime rewrite and spritesheet deletion
 	utimesSync(join(dir, "pet.json"), fixed, fixed);
 	// when loading, rewriting with the same mtime, and loading again
 	assert.equal(loadLocalPetdexPet("qa-pet")?.metadata.displayName, "One");
-	write("Two");
+	write("Two!"); // same mtime, different size (#35: {mtimeMs, size} fingerprint)
 	utimesSync(join(dir, "pet.json"), fixed, fixed);
 	// then the second load sees the new content
-	assert.equal(loadLocalPetdexPet("qa-pet")?.metadata.displayName, "Two");
+	assert.equal(loadLocalPetdexPet("qa-pet")?.metadata.displayName, "Two!");
 	// and a deleted spritesheet is not returned as valid
 	rmSync(join(dir, "spritesheet.png"));
 	assert.equal(loadLocalPetdexPet("qa-pet"), undefined);
