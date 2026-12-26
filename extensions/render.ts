@@ -14,6 +14,8 @@ import { state } from "./state.ts";
 import { prepareTerminalSprite, terminalSprite } from "./terminal-sprite.ts";
 import { getUsageWindows } from "./usage.ts";
 
+let lastCheapSignature = "";
+
 export function wrapPlain(text: string, maxColumns: number): string[] {
 	const clean = text.replace(/\s+/g, " ").trim();
 	if (!clean) return [""];
@@ -83,6 +85,7 @@ export function render(): void {
 		if (runtime.lastRendered !== "hidden") {
 			stopElectron();
 			runtime.lastRendered = "hidden";
+			lastCheapSignature = "";
 		}
 		return;
 	}
@@ -124,6 +127,7 @@ export function render(): void {
 				const signature = ["native", state.imagePetSlug, frame.filename, ...extras].join("\n");
 				if (signature === runtime.lastRendered) return;
 				runtime.lastRendered = signature;
+				lastCheapSignature = "";
 				const imageId = runtime.termImageId++;
 				runtime.ctxRef.ui.setWidget(
 					"pokepet",
@@ -146,6 +150,7 @@ export function render(): void {
 			const signature = ["text:sprite", ...lines].join("\n");
 			if (signature === runtime.lastRendered) return;
 			runtime.lastRendered = signature;
+			lastCheapSignature = "";
 			runtime.ctxRef.ui.setWidget("pokepet", () => buildTextPetWidget({ lines }), { placement: "belowEditor" });
 			return;
 		}
@@ -168,6 +173,7 @@ export function render(): void {
 			const signature = ["text:electron", ...lines].join("\n");
 			if (signature === runtime.lastRendered) return;
 			runtime.lastRendered = signature;
+			lastCheapSignature = "";
 			runtime.ctxRef.ui.setWidget("pokepet", () => buildTextPetWidget({ lines }), {
 				placement: "belowEditor",
 			});
@@ -177,6 +183,23 @@ export function render(): void {
 	}
 
 	// ASCII path
+	// Cheap signature: the frame only changes every 3rd tick, so skip
+	// building frame/status/meter on the other two.
+	const cheapSignature = [
+		state.mood,
+		Math.floor(state.frameIdx / 3),
+		state.message,
+		Math.round(state.energy),
+		state.energy > 60,
+		state.energy < 15,
+		state.size,
+		state.asciiPetKey,
+		state.nick,
+		state.style,
+		maxColumns,
+	].join("\n");
+	if (cheapSignature === lastCheapSignature) return;
+	lastCheapSignature = cheapSignature;
 	const lines = renderAsciiFrame();
 	const nameColor = m.color;
 	const tag = m.tag;

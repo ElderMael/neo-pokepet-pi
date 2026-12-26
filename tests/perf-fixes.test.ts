@@ -301,6 +301,26 @@ test("should cache detectIntent results by command", async () => {
 	assert.match(wrapper, /INTENT_CACHE_MAX/);
 });
 
+test("should early-return on a cheap ASCII signature before building frame/status/meter", () => {
+	// given: the ASCII path of render()
+	const src = readFileSync(join(repoRoot, "extensions/render.ts"), "utf8");
+	const ascii = src.slice(src.indexOf("\t// ASCII path"));
+	// when: rendering the ASCII fallback
+	// then: a cheap signature from mood, floor(frameIdx/3), message and
+	// energy is compared before renderAsciiFrame/statusLines/statusMeterLine,
+	// so the 2 of 3 ticks that change nothing build nothing
+	assert.match(
+		ascii,
+		/const cheapSignature = \[\s*state\.mood,\s*Math\.floor\(state\.frameIdx \/ 3\),\s*state\.message,\s*Math\.round\(state\.energy\)/,
+	);
+	assert.match(ascii, /if \(cheapSignature === lastCheapSignature\) return;/);
+	assert.ok(ascii.indexOf("if (cheapSignature === lastCheapSignature) return;") < ascii.indexOf("renderAsciiFrame()"));
+	assert.ok(ascii.indexOf("if (cheapSignature === lastCheapSignature) return;") < ascii.indexOf("statusLines("));
+	assert.ok(ascii.indexOf("if (cheapSignature === lastCheapSignature) return;") < ascii.indexOf("statusMeterLine()"));
+	// and non-ASCII renders clear the cheap cache so a fallback rebuilds
+	assert.match(src, /runtime\.lastRendered = "hidden";[\s\S]*?lastCheapSignature = "";/);
+});
+
 test("should return undefined for a long command with no intent marker", async () => {
 	// given: a long command with no intent marker
 	const { detectIntent } = await import("../extensions/content.ts");
