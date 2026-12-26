@@ -4,4 +4,5 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("api", {
 	closeWindow: () => ipcRenderer.send("close-window"),
 	getPort: () => ipcRenderer.invoke("get-port"),
+	getToken: () => ipcRenderer.invoke("get-token"),
 });

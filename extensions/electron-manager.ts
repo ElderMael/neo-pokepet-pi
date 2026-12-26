@@ -1,5 +1,6 @@
 import { type ChildProcess, execFileSync, execSync, spawn } from "node:child_process";
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, unlinkSync, writeSync } from "node:fs";
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -21,6 +22,57 @@ const mainScript = join(workspaceDir, "extensions", "electron", "main.cjs");
 // reap an orphaned window left behind when pi exited uncleanly (terminal
 // closed / SIGKILL / crash) before `session_shutdown` could kill it.
 export const PID_FILE = join(homedir(), ".pi", "agent", "pokepet-electron.pid");
+
+/** Parse a port strictly: digits only, 1–65535. `123abc` is 0, not 123. */
+export function parseStrictPort(value: string | undefined): number {
+	if (!value || !/^\d+$/.test(value)) return 0;
+	const port = Number.parseInt(value, 10);
+	return port >= 1 && port <= 65535 ? port : 0;
+}
+
+/** Per-launch token authorising the renderer against the loopback server. */
+let launchToken = "";
+export function getLaunchToken(): string {
+	if (!launchToken) launchToken = randomBytes(32).toString("hex");
+	return launchToken;
+}
+
+export function isValidToken(candidate: string | undefined, expected: string): boolean {
+	if (!candidate || !expected || candidate.length !== expected.length) return false;
+	return timingSafeEqual(Buffer.from(candidate), Buffer.from(expected));
+}
+
+/** Only the local renderer (`file://`) or this server's loopback origin. */
+export function isAllowedOrigin(origin: string | undefined, port: number): boolean {
+	return origin === "file://" || origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}`;
+}
+
+/**
+ * Fix the setuid `chrome-sandbox` helper beside `binaryPath` so the renderer
+ * can run sandboxed. Returns true only when it is setuid-root; callers fall
+ * back to `--no-sandbox` otherwise (e.g. a non-root user cannot chown root).
+ */
+export function ensureChromeSandboxSetuid(binaryPath: string): boolean {
+	if (process.platform !== "linux") return true;
+	const helper = join(dirname(binaryPath), "chrome-sandbox");
+	if (!existsSync(helper)) return false;
+	try {
+		execFileSync("chmod", ["4755", helper], { stdio: "ignore" });
+	} catch {
+		/* best-effort */
+	}
+	try {
+		execFileSync("chown", ["root:root", helper], { stdio: "ignore" });
+	} catch {
+		/* best-effort: non-root users cannot chown to root */
+	}
+	try {
+		const stat = statSync(helper);
+		return (stat.mode & 0o4000) !== 0 && stat.uid === 0;
+	} catch {
+		return false;
+	}
+}
 
 export function readPidFile(): number | null {
 	try {
@@ -266,9 +318,13 @@ function spawnElectron(binaryPath: string): void {
 	// would leave Electron with no platform at all, so we keep the native backend
 	// there (the window still shows, just without reliable always-on-top).
 	const forceX11 = process.platform === "linux" && Boolean(process.env.DISPLAY);
-	const args = forceX11
-		? ["--ozone-platform=x11", mainScript, `--port=${serverPort}`]
-		: [mainScript, `--port=${serverPort}`];
+	const switches: string[] = forceX11 ? ["--ozone-platform=x11"] : [];
+	// Sandboxed renderer needs a setuid-root chrome-sandbox; only fall back
+	// to --no-sandbox when the helper cannot be fixed to setuid-root.
+	if (process.platform === "linux" && !ensureChromeSandboxSetuid(binaryPath)) {
+		switches.unshift("--no-sandbox");
+	}
+	const args = [...switches, mainScript, `--port=${serverPort}`, `--token=${getLaunchToken()}`];
 	const env: NodeJS.ProcessEnv = { ...process.env };
 	if (forceX11) {
 		env.ELECTRON_OZONE_PLATFORM_HINT = "x11";
@@ -436,25 +492,35 @@ export function startElectronManager(): void {
 
 	server = createServer((req, res) => {
 		const url = new URL(req.url ?? "", `http://localhost`);
+		const origin = req.headers.origin;
+		const hasToken = isValidToken(
+			req.headers["x-pet-token"]?.toString() ?? url.searchParams.get("token") ?? undefined,
+			getLaunchToken(),
+		);
+		const deny = (status: number, body: string) => {
+			res.writeHead(status, { "Content-Type": "text/plain" });
+			res.end(body);
+		};
 
-		// CORS Headers
-		res.setHeader("Access-Control-Allow-Origin", "*");
-		res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-		res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+		// Strict origin: only the local `file://` renderer or this loopback
+		// port. Never `*` — any web page could otherwise read/mutate state.
+		if (isAllowedOrigin(origin, serverPort)) {
+			res.setHeader("Access-Control-Allow-Origin", origin!);
+			res.setHeader("Vary", "Origin");
+			res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+			res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Pet-Token");
+		}
 
 		if (req.method === "OPTIONS") {
+			if (origin !== undefined && !isAllowedOrigin(origin, serverPort)) return deny(403, "Forbidden");
 			res.writeHead(200);
 			res.end();
 			return;
 		}
 
-		if (url.pathname === "/state") {
-			res.writeHead(200, { "Content-Type": "application/json" });
-			res.end(JSON.stringify(getSerializedState()));
-			return;
-		}
-
 		if (url.pathname === "/events") {
+			if (req.method !== "GET") return deny(405, "Method Not Allowed");
+			if (!hasToken) return deny(401, "Unauthorized");
 			res.writeHead(200, {
 				"Content-Type": "text/event-stream",
 				"Cache-Control": "no-cache",
@@ -473,6 +539,8 @@ export function startElectronManager(): void {
 		}
 
 		if (url.pathname === "/spritesheet") {
+			if (req.method !== "GET") return deny(405, "Method Not Allowed");
+			if (!hasToken) return deny(401, "Unauthorized");
 			const pet = loadLocalPetdexPet(state.imagePetSlug);
 			if (pet && existsSync(pet.spritesheetPath)) {
 				const ext = pet.spritesheetPath.endsWith(".png") ? "png" : "webp";
@@ -486,6 +554,9 @@ export function startElectronManager(): void {
 		}
 
 		if (url.pathname === "/action/feed") {
+			if (req.method !== "POST") return deny(405, "Method Not Allowed");
+			if (!hasToken) return deny(401, "Unauthorized");
+			if (!origin || !isAllowedOrigin(origin, serverPort)) return deny(403, "Forbidden");
 			state.energy = Math.min(100, state.energy + 30);
 			state.mood = "happy";
 			state.message = "*nom nom* thank you!";
@@ -541,6 +612,7 @@ export function stopElectronManager(): void {
 		server.close();
 		server = null;
 	}
+	serverPort = 0;
 	for (const client of sseClients) {
 		client.end();
 	}

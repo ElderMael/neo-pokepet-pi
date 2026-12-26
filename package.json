@@ -1,6 +1,6 @@
 {
 	"name": "@eldermael/neo-pokepet-pi",
-	"version": "0.2.4",
+	"version": "0.2.5",
 	"bin": {
 		"neo-pokepet-pi": "scripts/cli.js",
 		"neo-pets": "scripts/cli.js",
@@ -58,7 +58,7 @@
 		"CHANGELOG.md"
 	],
 	"dependencies": {
-		"electron": "^42.3.3",
-		"sharp": "^0.33.5"
+		"electron": "^42.11.16",
+		"sharp": "^0.35.5"
 	}
 }

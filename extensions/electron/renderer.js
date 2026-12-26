@@ -1,4 +1,42 @@
 let port = 0;
+let launchToken = "";
+
+function parseStrictPort(value) {
+	if (!value || !/^\d+$/.test(value)) return 0;
+	const parsed = parseInt(value, 10);
+	return parsed >= 1 && parsed <= 65535 ? parsed : 0;
+}
+
+const SSE_MOODS = new Set([
+	"idle",
+	"sleep",
+	"talking",
+	"thinking",
+	"happy",
+	"panic",
+	"guard",
+	"working",
+	"running",
+	"hatch",
+	"failed",
+]);
+
+// Schema-validate one SSE payload; return null (ignore it) on any mismatch.
+function validateSseState(data) {
+	if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+	if (typeof data.slug !== "string" || typeof data.displayName !== "string") return null;
+	if (typeof data.nick !== "string" || typeof data.message !== "string") return null;
+	if (typeof data.mood !== "string" || !SSE_MOODS.has(data.mood)) return null;
+	if (typeof data.energy !== "number" || !Number.isFinite(data.energy) || data.energy < 0 || data.energy > 100) {
+		return null;
+	}
+	const p = data.personality;
+	if (!p || typeof p !== "object" || typeof p.tier !== "string") return null;
+	for (const key of ["chaos", "curiosity", "snark"]) {
+		if (typeof p[key] !== "number" || !Number.isFinite(p[key])) return null;
+	}
+	return data;
+}
 
 const petContainer = document.getElementById("pet-container");
 const canvas = document.getElementById("pet-canvas");
@@ -162,20 +200,29 @@ function selectPetState(mood) {
 async function connectToAgent() {
 	if (window.api?.getPort) {
 		port = await window.api.getPort();
+		launchToken = (await window.api.getToken?.()) || "";
 	} else {
 		const params = new URLSearchParams(window.location.search);
-		port = parseInt(params.get("port") || "0", 10);
+		port = parseStrictPort(params.get("port"));
+		launchToken = params.get("token") || "";
 	}
+	port = parseStrictPort(String(port));
 
 	if (!port) {
 		console.error("Agent port not configured.");
 		return;
 	}
 
-	const eventSource = new EventSource(`http://localhost:${port}/events`);
+	const eventSource = new EventSource(`http://localhost:${port}/events?token=${encodeURIComponent(launchToken)}`);
 
 	eventSource.onmessage = (event) => {
-		const data = JSON.parse(event.data);
+		let data;
+		try {
+			data = validateSseState(JSON.parse(event.data));
+		} catch {
+			return;
+		}
+		if (!data) return;
 
 		const slugChanged = data.slug !== state.slug;
 		state = data;
@@ -187,7 +234,7 @@ async function connectToAgent() {
 		// Reload spritesheet if pet slug changes
 		if (slugChanged) {
 			spritesheetLoaded = false;
-			spritesheetImage.src = `http://localhost:${port}/spritesheet?t=${Date.now()}`;
+			spritesheetImage.src = `http://localhost:${port}/spritesheet?t=${Date.now()}&token=${encodeURIComponent(launchToken)}`;
 			spritesheetImage.onload = () => {
 				spritesheetLoaded = true;
 				currentFrame = 0;
@@ -203,8 +250,25 @@ async function connectToAgent() {
 
 connectToAgent();
 
+const closeButton = document.getElementById("close-window");
+if (closeButton && window.api?.closeWindow) {
+	closeButton.addEventListener("click", () => window.api.closeWindow());
+}
+
+async function feedPet() {
+	try {
+		await fetch(`http://localhost:${port}/action/feed`, {
+			method: "POST",
+			headers: { "X-Pet-Token": launchToken },
+		});
+	} catch {
+		/* best-effort: local click reaction still applies */
+	}
+}
+
 // Handle click reaction on pet
 canvas.onclick = () => {
+	void feedPet();
 	clickActive = true;
 	currentFrame = 0; // Reset frame to start reaction from beginning
 

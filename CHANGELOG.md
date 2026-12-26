@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased - Electron trust boundary (#2, #3)
+
+- Sandboxed the Electron renderer (`sandbox: true`), fixing the
+  `chrome-sandbox` helper to setuid-root before launch and falling
+  back to `--no-sandbox` only when that fix fails.
+- Authenticated the loopback server with a per-launch token, made
+  `/action/feed` `POST`-only, restricted CORS/origin to the local
+  `file://` renderer, and added a `default-src 'self'` CSP plus
+  `setWindowOpenHandler`/`will-navigate` guards.
+- Schema-validated SSE `JSON.parse` and strict digit-only port
+  parsing; wired `/action/feed` and `closeWindow` from the
+  renderer and deleted the dead `/state` endpoint.
+- Bumped `electron` to `>=42.11.16` and `sharp` to `>=0.35.5`
+  (regenerated lockfile; `npm audit` is clean for both).
+
 ## Unreleased - Security inputs (#1, #4, #5)
 
 - Validate Petdex slugs (`^[a-z0-9-]+$`) and resolve them inside

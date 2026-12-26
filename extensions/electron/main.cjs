@@ -18,12 +18,9 @@ if (isLinux) {
 	if (process.env.DISPLAY) {
 		app.commandLine.appendSwitch("ozone-platform", "x11");
 	}
-	// npm-installed Electron ships a chrome-sandbox helper that is not owned
-	// root:root / setuid, so the renderer crashes immediately on most Ubuntu
-	// setups — the window "spawns" but never appears. Disabling the sandbox is
-	// safe here: we only load a local HTML file plus a localhost SSE stream,
-	// never remote or untrusted content.
-	app.commandLine.appendSwitch("no-sandbox");
+	// The chrome-sandbox helper is fixed to setuid-root by electron-manager
+	// before spawn; --no-sandbox is passed as a launch switch only when that
+	// fix fails, so the renderer runs sandboxed whenever possible.
 	// Transparent, frameless windows on X11 need this switch applied before the
 	// GPU process starts, otherwise the window paints opaque-black or invisible.
 	app.commandLine.appendSwitch("enable-transparent-visuals");
@@ -36,6 +33,8 @@ ipcMain.on("close-window", () => {
 
 ipcMain.handle("get-port", () => port);
 
+ipcMain.handle("get-token", () => launchToken);
+
 // Hide dock icon on macOS to run completely in the background as a widget
 if (isMac) {
 	app.dock.hide();
@@ -43,6 +42,7 @@ if (isMac) {
 
 let mainWindow = null;
 let port = 0;
+let launchToken = "";
 let onTopTimer = null;
 
 // The strongest practical stacking level on each platform.
@@ -79,10 +79,17 @@ function stopAlwaysOnTopGuard() {
 	}
 }
 
-// Parse the port argument passed by the extension
+// Parse port/token strictly: digits only, port 1-65535 (`123abc` is 0).
+function parseStrictPort(value) {
+	if (!/^\d+$/.test(value)) return 0;
+	const parsed = parseInt(value, 10);
+	return parsed >= 1 && parsed <= 65535 ? parsed : 0;
+}
 for (const arg of process.argv) {
 	if (arg.startsWith("--port=")) {
-		port = parseInt(arg.split("=")[1], 10);
+		port = parseStrictPort(arg.slice("--port=".length));
+	} else if (arg.startsWith("--token=")) {
+		launchToken = arg.slice("--token=".length);
 	}
 }
 
@@ -116,10 +123,19 @@ function createWindow() {
 		webPreferences: {
 			nodeIntegration: false,
 			contextIsolation: true,
-			sandbox: false,
+			sandbox: true,
+			webSecurity: true,
+			allowRunningInsecureContent: false,
 			preload: path.join(__dirname, "preload.cjs"), // Preload script if needed, or we can use empty
 		},
 	});
+
+	// Only local file content may navigate or open new windows.
+	mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+	mainWindow.webContents.on("will-navigate", (event, url) => {
+		if (!url.startsWith("file://")) event.preventDefault();
+	});
+	mainWindow.webContents.on("will-attach-webview", (event) => event.preventDefault());
 
 	// Enable transparent click-through or normal behavior.
 	// We want normal behavior so the user can hover and click buttons,
@@ -146,7 +162,7 @@ function createWindow() {
 
 	// Load index.html with the port query parameter
 	mainWindow.loadFile(path.join(__dirname, "index.html"), {
-		query: { port: String(port) },
+		query: { port: String(port), token: launchToken },
 	});
 
 	mainWindow.on("closed", () => {
