@@ -1,4 +1,14 @@
-## Unreleased
+## 0.2.7 - Slices S7-S14 (#7,#15-#20,#22,#24-#34)
+
+- S7: split `index.ts` god-file into `pet-controller.ts`, `render.ts`,
+  `commands.ts` and `terminal-sprite.ts` (wiring only, behaviour unchanged).
+- S8: shared `petdex-atlas.ts`, one sway/eye contract, bounded caches/log.
+- S9: keep validated `spritesheetPath`; fetch timeouts everywhere.
+- S10: pet/personality/companion caches, shared `feedPet()`, incremental
+  usage scan, capped `ps` collection.
+- S11-S14: handler tests, CLI `--help`/`--version`/`list`/`remove` and
+  derived `/pet help`, configurable Electron window + reduced-motion,
+  CI tests, refreshed README and contributor scaffolding.
 
 # Changelog
 
