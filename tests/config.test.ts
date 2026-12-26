@@ -148,3 +148,82 @@ test("should apply updateConfig mutator and keep other fields", async () => {
 	assert.equal(result.bars.glyphs.filled, "X");
 	assert.equal(JSON.parse(readFileSync(configFile, "utf8")).bars.cells.energy, 9);
 });
+
+test("should keep the original file and clean tmp on a failed rename", async () => {
+	// given the config path is a directory, so rename onto it fails
+	const dir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-atomic-"));
+	const file = join(dir, "neopokepetpi.json");
+	mkdirSync(file, { recursive: true });
+	const { saveConfig, defaultConfig } = await import("../extensions/config.ts");
+	// when saving
+	assert.throws(() => saveConfig(defaultConfig(), file));
+	// then the directory remains and no unique tmp file is left
+	const { readdirSync } = await import("node:fs");
+	assert.equal(existsSync(file), true);
+	assert.deepEqual(
+		readdirSync(dir).filter((name) => name.endsWith(".tmp")),
+		[],
+	);
+	rmSync(dir, { recursive: true, force: true });
+});
+
+test("should replace a symlink without touching its target and leave no tmp", async () => {
+	// given a victim file and a symlink pointing at it
+	const dir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-symlink-"));
+	const victim = join(dir, "victim.json");
+	const file = join(dir, "neopokepetpi.json");
+	writeFileSync(victim, "victim");
+	const { symlinkSync } = await import("node:fs");
+	symlinkSync(victim, file);
+	const { saveConfig, defaultConfig } = await import("../extensions/config.ts");
+	// when saving
+	saveConfig(defaultConfig(), file);
+	// then the victim is untouched and the config is a regular file
+	const { lstatSync, readdirSync } = await import("node:fs");
+	assert.equal(readFileSync(victim, "utf8"), "victim");
+	assert.equal(lstatSync(file).isSymbolicLink(), false);
+	assert.deepEqual(
+		readdirSync(dir).filter((name) => name.endsWith(".tmp")),
+		[],
+	);
+	rmSync(dir, { recursive: true, force: true });
+});
+
+test("should fall back when the config exceeds 1 MiB", async () => {
+	// given a >1 MiB file with a valid feed.amount
+	const dir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-big-"));
+	const file = join(dir, "neopokepetpi.json");
+	writeFileSync(file, JSON.stringify({ feed: { amount: 77 }, pad: "x".repeat(1024 * 1024) }));
+	const { loadConfig } = await import("../extensions/config.ts");
+	// when loading
+	assert.equal(loadConfig(file).feed.amount, 30);
+	rmSync(dir, { recursive: true, force: true });
+});
+
+test("should bound cells, glyphs, messages and zoom step in resolveConfig", async () => {
+	// given out-of-bound schema values alongside valid ones
+	const { resolveConfig } = await import("../extensions/config.ts");
+	const config = resolveConfig({
+		bars: { cells: { energy: 33, h5: 6 }, glyphs: { filled: "xxxxx", empty: "░" } },
+		messages: { pets: { pikachu: { mood: { idle: ["x".repeat(201)] }, workingVoices: ["ok"] } } },
+		dialog: { placement: "sideways", position: "left" },
+		zoom: 1.05,
+		customBars: [{ id: "a", label: "A", source: "h5", cells: 99 }],
+	});
+	// when resolving
+	// then bounds fall back per-field and only valid fields survive
+	assert.equal(config.bars.cells.energy, 4);
+	assert.equal(config.bars.cells.h5, 6);
+	assert.equal(config.bars.glyphs.filled, "▓");
+	assert.equal(config.bars.glyphs.empty, "░");
+	assert.deepEqual(config.messages.pets.pikachu?.mood, {});
+	assert.deepEqual(config.messages.pets.pikachu?.workingVoices, ["ok"]);
+	assert.equal(config.dialog.placement, "belowEditor");
+	assert.equal(config.dialog.position, "left");
+	assert.equal(config.zoom, 1.0);
+	assert.deepEqual(config.customBars, [{ id: "a", label: "A", source: "h5" }]);
+	assert.equal(resolveConfig({ zoom: 1.5 }).zoom, 1.5);
+	assert.equal(resolveConfig({ zoom: 0.5 }).zoom, 0.5);
+	assert.equal(resolveConfig({ zoom: 2.0 }).zoom, 2.0);
+	assert.equal(resolveConfig({ zoom: 2.1 }).zoom, 1.0);
+});

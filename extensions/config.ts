@@ -6,12 +6,31 @@
  * S1 wires only `feed.amount`; later slices reuse this schema.
  */
 
-import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import {
+	closeSync,
+	fsyncSync,
+	lstatSync,
+	mkdirSync,
+	openSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	statSync,
+	writeSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 export const CONFIG_FILENAME = "neopokepetpi.json";
 export const DEFAULT_FEED_AMOUNT = 30;
+export const MAX_CONFIG_BYTES = 1024 * 1024;
+export const MAX_CELLS = 32;
+export const MAX_GLYPH_LENGTH = 4;
+export const MAX_MESSAGE_LENGTH = 200;
+export const MAX_MESSAGES_PER_BUCKET = 20;
+export const MAX_CUSTOM_BARS = 20;
+export const MAX_LABEL_LENGTH = 64;
 
 /** Finite-guard before clamp: non-finite falls back to the default. */
 export function clampFeedAmount(amount: number): number {
@@ -98,8 +117,13 @@ export function defaultConfig(): PokepetConfig {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isFiniteNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isPositiveInt = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0;
+const isBoundedCells = (v: unknown): v is number => isPositiveInt(v) && v <= MAX_CELLS;
+const boundedString = (v: unknown, max: number): v is string =>
+	typeof v === "string" && v.length > 0 && v.length <= max;
 const stringArray = (v: unknown): string[] | undefined =>
-	Array.isArray(v) && v.every((item) => typeof item === "string") ? [...(v as string[])] : undefined;
+	Array.isArray(v) && v.length <= MAX_MESSAGES_PER_BUCKET && v.every((item) => boundedString(item, MAX_MESSAGE_LENGTH))
+		? [...(v as string[])]
+		: undefined;
 
 function stringRecordOfArrays(v: unknown): Record<string, string[]> | undefined {
 	if (!isRecord(v)) return undefined;
@@ -134,28 +158,24 @@ function resolveMessagePack(raw: unknown): PetMessagePack {
 function resolveCustomBar(raw: unknown): CustomBarConfig | undefined {
 	if (
 		!isRecord(raw) ||
-		typeof raw.id !== "string" ||
-		!raw.id ||
-		typeof raw.label !== "string" ||
-		typeof raw.source !== "string" ||
-		!raw.source
+		!boundedString(raw.id, MAX_LABEL_LENGTH) ||
+		!boundedString(raw.label, MAX_LABEL_LENGTH) ||
+		!boundedString(raw.source, MAX_LABEL_LENGTH)
 	)
 		return undefined;
 	const bar: CustomBarConfig = { id: raw.id, label: raw.label, source: raw.source };
 	if (isFiniteNumber(raw.cap) && raw.cap > 0) bar.cap = raw.cap;
-	if (isPositiveInt(raw.cells)) bar.cells = raw.cells;
+	if (isBoundedCells(raw.cells)) bar.cells = raw.cells;
 	if (
 		isRecord(raw.glyphs) &&
-		typeof raw.glyphs.filled === "string" &&
-		raw.glyphs.filled &&
-		typeof raw.glyphs.empty === "string" &&
-		raw.glyphs.empty
+		boundedString(raw.glyphs.filled, MAX_GLYPH_LENGTH) &&
+		boundedString(raw.glyphs.empty, MAX_GLYPH_LENGTH)
 	)
 		bar.glyphs = { filled: raw.glyphs.filled, empty: raw.glyphs.empty };
 	if (Array.isArray(raw.thresholds)) {
-		const thresholds = raw.thresholds.flatMap((t) =>
-			isRecord(t) && isFiniteNumber(t.pct) && t.pct >= 0 && t.pct <= 100 ? [{ pct: t.pct }] : [],
-		);
+		const thresholds = raw.thresholds
+			.slice(0, MAX_MESSAGES_PER_BUCKET)
+			.flatMap((t) => (isRecord(t) && isFiniteNumber(t.pct) && t.pct >= 0 && t.pct <= 100 ? [{ pct: t.pct }] : []));
 		if (thresholds.length) bar.thresholds = thresholds;
 	}
 	if (typeof raw.visible === "boolean") bar.visible = raw.visible;
@@ -171,24 +191,22 @@ export function resolveConfig(raw: unknown): PokepetConfig {
 
 	if (isRecord(raw.bars)) {
 		if (isRecord(raw.bars.glyphs)) {
-			if (typeof raw.bars.glyphs.filled === "string" && raw.bars.glyphs.filled)
-				config.bars.glyphs.filled = raw.bars.glyphs.filled;
-			if (typeof raw.bars.glyphs.empty === "string" && raw.bars.glyphs.empty)
-				config.bars.glyphs.empty = raw.bars.glyphs.empty;
+			if (boundedString(raw.bars.glyphs.filled, MAX_GLYPH_LENGTH)) config.bars.glyphs.filled = raw.bars.glyphs.filled;
+			if (boundedString(raw.bars.glyphs.empty, MAX_GLYPH_LENGTH)) config.bars.glyphs.empty = raw.bars.glyphs.empty;
 		}
 		if (isRecord(raw.bars.cells)) {
 			for (const key of ["energy", "h5", "week"] as const)
-				if (isPositiveInt(raw.bars.cells[key])) config.bars.cells[key] = raw.bars.cells[key];
+				if (isBoundedCells(raw.bars.cells[key])) config.bars.cells[key] = raw.bars.cells[key];
 		}
 		if (Array.isArray(raw.bars.thresholds)) {
-			const thresholds = raw.bars.thresholds.flatMap((t) =>
-				isRecord(t) && isFiniteNumber(t.pct) && t.pct >= 0 && t.pct <= 100 ? [{ pct: t.pct }] : [],
-			);
+			const thresholds = raw.bars.thresholds
+				.slice(0, MAX_MESSAGES_PER_BUCKET)
+				.flatMap((t) => (isRecord(t) && isFiniteNumber(t.pct) && t.pct >= 0 && t.pct <= 100 ? [{ pct: t.pct }] : []));
 			if (thresholds.length) config.bars.thresholds = thresholds;
 		}
 		if (isRecord(raw.bars.colors)) {
 			for (const [key, value] of Object.entries(raw.bars.colors))
-				if (typeof value === "string" && value) config.bars.colors[key] = value;
+				if (key.length <= MAX_LABEL_LENGTH && boundedString(value, MAX_LABEL_LENGTH)) config.bars.colors[key] = value;
 		}
 		if (raw.bars.theme === "live") config.bars.theme = "live";
 	}
@@ -209,10 +227,16 @@ export function resolveConfig(raw: unknown): PokepetConfig {
 			config.dialog.position = raw.dialog.position;
 	}
 
-	if (isFiniteNumber(raw.zoom) && raw.zoom >= 0.5 && raw.zoom <= 2.0) config.zoom = raw.zoom;
+	if (
+		isFiniteNumber(raw.zoom) &&
+		raw.zoom >= 0.5 &&
+		raw.zoom <= 2.0 &&
+		Math.abs(raw.zoom * 10 - Math.round(raw.zoom * 10)) < 1e-9
+	)
+		config.zoom = raw.zoom;
 
 	if (Array.isArray(raw.customBars)) {
-		for (const entry of raw.customBars) {
+		for (const entry of raw.customBars.slice(0, MAX_CUSTOM_BARS)) {
 			const bar = resolveCustomBar(entry);
 			if (bar) config.customBars.push(bar);
 		}
@@ -232,10 +256,19 @@ export function clearConfigCache(path?: string): void {
 export function loadConfig(path = configPath()): PokepetConfig {
 	try {
 		const stat = statSync(path);
+		if (stat.size > MAX_CONFIG_BYTES) {
+			configCache.delete(path);
+			return defaultConfig();
+		}
 		const cached = configCache.get(path);
 		if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size && cached.ino === stat.ino)
 			return structuredClone(cached.config);
-		const parsed = resolveConfig(JSON.parse(readFileSync(path, "utf8")) as unknown);
+		const buffer = readFileSync(path);
+		if (buffer.length > MAX_CONFIG_BYTES) {
+			configCache.delete(path);
+			return defaultConfig();
+		}
+		const parsed = resolveConfig(JSON.parse(buffer.toString("utf8")) as unknown);
 		configCache.set(path, { mtimeMs: stat.mtimeMs, size: stat.size, ino: stat.ino, config: parsed });
 		return structuredClone(parsed);
 	} catch {
@@ -252,6 +285,19 @@ export function updateConfig(mutator: (config: PokepetConfig) => void, path = co
 	return resolved;
 }
 
+function fsyncDir(dir: string): void {
+	try {
+		const fd = openSync(dir, "r");
+		try {
+			fsyncSync(fd);
+		} finally {
+			closeSync(fd);
+		}
+	} catch {
+		/* directory fsync is best-effort on some platforms */
+	}
+}
+
 export function saveConfig(config: PokepetConfig, path = configPath()): void {
 	const resolved = resolveConfig(config);
 	mkdirSync(dirname(path), { recursive: true });
@@ -260,14 +306,36 @@ export function saveConfig(config: PokepetConfig, path = configPath()): void {
 	} catch {
 		/* absent */
 	}
-	const tmpFile = `${path}.tmp`;
-	try {
-		if (lstatSync(tmpFile).isSymbolicLink()) rmSync(tmpFile, { force: true });
-	} catch {
-		/* absent */
+	const content = `${JSON.stringify(resolved, null, 2)}\n`;
+	for (let attempt = 0; attempt < 2; attempt++) {
+		const tmpFile = `${path}.${process.pid}.${randomBytes(8).toString("hex")}.tmp`;
+		const fd = openSync(tmpFile, "wx"); // O_EXCL: never follow an existing name
+		try {
+			let offset = 0;
+			while (offset < content.length) offset += writeSync(fd, content, offset);
+			fsyncSync(fd);
+		} finally {
+			closeSync(fd);
+		}
+		// Re-check symlinks immediately before the write (rename).
+		try {
+			if (lstatSync(path).isSymbolicLink()) rmSync(path, { force: true });
+		} catch {
+			/* absent */
+		}
+		if (lstatSync(tmpFile).isSymbolicLink()) {
+			rmSync(tmpFile, { force: true });
+			continue;
+		}
+		try {
+			renameSync(tmpFile, path);
+		} catch (err) {
+			rmSync(tmpFile, { force: true });
+			throw err;
+		}
+		fsyncDir(dirname(path));
+		break;
 	}
-	writeFileSync(tmpFile, `${JSON.stringify(resolved, null, 2)}\n`);
-	renameSync(tmpFile, path);
 	try {
 		const stat = statSync(path);
 		configCache.set(path, { mtimeMs: stat.mtimeMs, size: stat.size, ino: stat.ino, config: structuredClone(resolved) });
