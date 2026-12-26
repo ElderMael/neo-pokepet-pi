@@ -45,6 +45,13 @@ function reducedMotion() {
 		new URLSearchParams(window.location.search).get("reducedMotion") === "1"
 	);
 }
+// Sample reduced-motion once at load and on resize; animate() reads the
+// cached flag instead of re-parsing the query string every frame.
+let isReducedMotion = reducedMotion();
+function refreshReducedMotion() {
+	isReducedMotion = reducedMotion();
+}
+window.addEventListener("resize", refreshReducedMotion);
 // Scale pet to window size instead of a fixed 80px; recompute on resize
 // and size the canvas bitmap to match the CSS size (not a fixed 64x64).
 function updatePetSize() {
@@ -165,6 +172,8 @@ const ATLAS_COLS = 8;
 const ATLAS_ROWS = 9;
 
 // Pacing state
+let lastAppliedPosX = null;
+let lastAppliedTranslateY = null;
 let posX = 60; // Start near the center (max offset is 120px)
 let direction = 1; // 1 = right, -1 = left
 const speed = 1.0; // Pacing speed in pixels per frame
@@ -353,7 +362,7 @@ function animate(timestamp) {
 	} else if (currentMood === "panic" || currentMood === "failed") {
 		frameDuration = 100; // frantic/failed
 	}
-	if (reducedMotion()) frameDuration *= 2;
+	if (isReducedMotion) frameDuration *= 2;
 
 	if (elapsed >= frameDuration) {
 		currentFrame = (currentFrame + 1) % totalFrames;
@@ -388,11 +397,17 @@ function animate(timestamp) {
 		translateY = -Math.abs(Math.sin(cycle * Math.PI)) * 25; // Bounce up by 25px
 	}
 
-	let transformStr = `translateX(${posX - 60}px)`;
-	if (translateY !== 0) {
-		transformStr += ` translateY(${translateY}px)`;
+	const roundedPosX = Math.round(posX);
+	const roundedTranslateY = Math.round(translateY);
+	if (roundedPosX !== lastAppliedPosX || roundedTranslateY !== lastAppliedTranslateY) {
+		lastAppliedPosX = roundedPosX;
+		lastAppliedTranslateY = roundedTranslateY;
+		let transformStr = `translateX(${posX - 60}px)`;
+		if (translateY !== 0) {
+			transformStr += ` translateY(${translateY}px)`;
+		}
+		petContainer.style.transform = transformStr;
 	}
-	petContainer.style.transform = transformStr;
 
 	// Render canvas frame, skipping drawImage when the frame is unchanged.
 	const drawKey = `${row}:${currentFrame}:${Math.round(posX * 10)}:${Math.round(translateY * 10)}`;

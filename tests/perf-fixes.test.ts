@@ -146,6 +146,35 @@ test("should trust PID file + isProcessAlive before scanning /proc in findCompan
 	assert.match(src, /function isCompanionOnPort[\s\S]*?--port=\$\{serverPort\}[\s\S]*?--type=/);
 });
 
+test("should hoist reducedMotion to load/resize and guard style.transform on rounded posX", () => {
+	// given the renderer source
+	const src = readFileSync(join(repoRoot, "extensions/electron/renderer.js"), "utf8");
+	const animate = src.slice(src.indexOf("function animate(timestamp)"), src.indexOf("// Start animation loop"));
+	// when sampling reduced-motion
+	// then it is read once at load and refreshed on resize, never per frame
+	assert.match(src, /let isReducedMotion = reducedMotion\(\);/);
+	assert.match(src, /window\.addEventListener\("resize", refreshReducedMotion\)/);
+	assert.match(animate, /if \(isReducedMotion\) frameDuration \*= 2;/);
+	assert.doesNotMatch(animate, /reducedMotion\(\)/);
+	// and style.transform is only written when the rounded position changes
+	assert.match(animate, /const roundedPosX = Math\.round\(posX\);/);
+	assert.match(
+		animate,
+		/if \(roundedPosX !== lastAppliedPosX \|\| roundedTranslateY !== lastAppliedTranslateY\) \{[\s\S]*?petContainer\.style\.transform = transformStr;/,
+	);
+});
+
+test("should drop the transform transition on the rAF-driven #pet-container", () => {
+	// given the Electron window markup
+	const html = readFileSync(join(repoRoot, "extensions/electron/index.html"), "utf8");
+	const container = html.slice(html.indexOf("#pet-container {"), html.indexOf("#pet-container:active"));
+	// when rendering per frame
+	// then the rAF-driven element has no transform transition, keeping
+	// the unrelated opacity transitions intact
+	assert.doesNotMatch(container, /transition\s*:\s*transform/);
+	assert.match(html, /#speech-bubble[\s\S]*?transition: opacity/);
+});
+
 test("should resolve the pet dir once and hash no file on a cache hit", () => {
 	// given the loadLocalPetdexPet source
 	const src = readFileSync(join(repoRoot, "extensions/petdex.ts"), "utf8");
