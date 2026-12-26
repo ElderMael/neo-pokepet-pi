@@ -127,6 +127,34 @@ Truecolor is used when `COLORTERM`/`TERM` advertises it,
 else 256 colours. With no config the meter is
 byte-identical to v0.2.10.
 
+Per-pet message packs live in `messages.pets` in the
+same file, keyed by slug (`asciiPetKey` for ASCII
+pets, `imagePetSlug` for Petdex pets):
+
+```json
+{
+  "messages": {
+    "pets": {
+      "pikachu": {
+        "mood": { "idle": ["pika idle"], "happy": ["pika happy"] },
+        "workingVoices": ["pika voice"],
+        "time": { "morning": ["pika morning"] },
+        "intent": { "test": { "run": "pika running", "ok": ["pika ok"], "fail": ["pika fail"] } }
+      }
+    }
+  }
+}
+```
+
+`mood`, `workingVoices`, `time` and `intent`
+(`run`/`ok`/`fail`) override the generic lines in
+`content.ts` per field. Empty arrays fall through
+to generic, and an unknown slug uses generic
+entirely. Working lines fall back to the generic
+`WORKING_BASE` plus the generic voice. Removing a
+pack restores generic lines; no other file is
+created.
+
 | pi mood | Petdex row | Description |
 | --- | --- | --- |
 | idle, sleep | Row 0 (idle) | Pet stands still or snoozes. |

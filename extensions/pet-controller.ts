@@ -6,8 +6,17 @@ import { execFileSync } from "node:child_process";
 import { basename } from "node:path";
 import { isAwake } from "./awake.ts";
 import { isReducedMotion } from "./colors.ts";
-import { clampFeedAmount, loadConfig, parseFeedAmount, setFeedAmount } from "./config.ts";
-import { MESSAGES, TIME_LINES, timeBucket, workingMessage } from "./content.ts";
+import { clampFeedAmount, loadConfig, type PetMessagePack, parseFeedAmount, setFeedAmount } from "./config.ts";
+import {
+	type Intent,
+	intentFail,
+	intentOk,
+	intentRun,
+	moodLines,
+	timeBucket,
+	timeLines,
+	workingMessage,
+} from "./content.ts";
 import { MON, type Mood } from "./mons.ts";
 import {
 	loadLocalPetdexPet,
@@ -41,8 +50,27 @@ export function resolveUninstallTargetDir(slug: string): string | null {
 	return resolvePetdexPetDir(PETDEX_PETS_DIR, slug);
 }
 
+/** Active pet slug: `asciiPetKey` for ASCII, `imagePetSlug` otherwise. */
+export function activeMessageSlug(): string | undefined {
+	const slug = state.style !== "ascii" && state.imagePetSlug ? state.imagePetSlug : state.asciiPetKey;
+	return slug || undefined;
+}
+
+/** `messages.pets` pack for the active slug; unknown slugs have none. */
+export function messagePack(): PetMessagePack | undefined {
+	const slug = activeMessageSlug();
+	return slug ? loadConfig().messages.pets[slug] : undefined;
+}
+
+export const intentRunLine = (intent: Intent): string => intentRun(intent, messagePack());
+
+export const intentOkLines = (intent: Intent): string[] => intentOk(intent, messagePack());
+
+export const intentFailLines = (intent: Intent): string[] => intentFail(intent, messagePack());
+
 export function idlePool(): string[] {
-	const base = [...MESSAGES.idle, ...TIME_LINES[timeBucket()]];
+	const pack = messagePack();
+	const base = [...moodLines("idle", pack), ...timeLines(timeBucket(), pack)];
 	if (state.style === "ascii") base.push(...asciiMon().quirks);
 	else if (runtime.activeImagePet?.metadata.description) base.push(runtime.activeImagePet.metadata.description);
 	if (state.energy < 20) base.push("*tummy rumbles* a berry? (/pet feed)", "running low... feed me?");
@@ -56,7 +84,7 @@ export const addEnergy = (n: number): void => {
 export function setMood(mood: Mood, opts: { message?: string } = {}): void {
 	state.mood = mood;
 	state.frameIdx = 0;
-	state.message = opts.message ?? (mood === "idle" ? pick(idlePool()) : pick(MESSAGES[mood]));
+	state.message = opts.message ?? (mood === "idle" ? pick(idlePool()) : pick(moodLines(mood, messagePack())));
 	state.lastActivity = Date.now();
 	callRender();
 }
@@ -64,7 +92,10 @@ export function setMood(mood: Mood, opts: { message?: string } = {}): void {
 export function setWorkingLine(phase: Parameters<typeof workingMessage>[1], detail?: string): void {
 	if (!runtime.ctxRef?.hasUI) return;
 	runtime.ctxRef.ui.setWorkingMessage(
-		runtime.ctxRef.ui.theme.fg("warning", workingMessage(state.asciiPetKey, phase, detail)),
+		runtime.ctxRef.ui.theme.fg(
+			"warning",
+			workingMessage(activeMessageSlug() ?? "pikachu", phase, detail, messagePack()),
+		),
 	);
 }
 
@@ -111,7 +142,7 @@ export function tick(): void {
 		setMood("guard");
 		return;
 	}
-	if (state.mood === "guard" && state.frameIdx % 40 === 0) state.message = pick(MESSAGES.guard);
+	if (state.mood === "guard" && state.frameIdx % 40 === 0) state.message = pick(moodLines("guard", messagePack()));
 
 	const sleepAfter = state.energy < 15 ? 30_000 : 90_000;
 	if (state.mood === "idle" && since > sleepAfter) {

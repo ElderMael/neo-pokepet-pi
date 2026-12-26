@@ -3,7 +3,8 @@
  *
  * Precedence: argument > config > built-in default. Unknown keys are
  * ignored; an invalid value falls back per-field, never whole-file.
- * S1 wires only `feed.amount`; later slices reuse this schema.
+ * S1 wires `feed.amount`; S3 wires `messages.pets`; later
+ * slices reuse this schema.
  */
 
 import { randomBytes } from "node:crypto";
@@ -30,6 +31,7 @@ export const MAX_GLYPH_LENGTH = 4;
 export const MAX_MESSAGE_LENGTH = 200;
 export const MAX_MESSAGES_PER_BUCKET = 20;
 export const MAX_CUSTOM_BARS = 20;
+export const MAX_MESSAGE_PACKS = 20;
 export const MAX_LABEL_LENGTH = 64;
 
 /** Finite-guard before clamp: non-finite falls back to the default. */
@@ -63,6 +65,7 @@ export interface PetMessagePack {
 	mood?: Record<string, string[]>;
 	workingVoices?: string[];
 	time?: Record<string, string[]>;
+	/** Per intent: `run` (string or string[]), `ok`, `fail` arrays. */
 	intent?: Record<string, Record<string, string[]>>;
 }
 
@@ -144,6 +147,22 @@ function stringRecordOfArrays(v: unknown): Record<string, string[]> | undefined 
 	return out;
 }
 
+function resolveIntentBucket(raw: unknown): Record<string, string[]> | undefined {
+	if (!isRecord(raw)) return undefined;
+	const out: Record<string, string[]> = {};
+	for (const [key, value] of Object.entries(raw)) {
+		// `run` is a single line in the generic table, so a bare
+		// string is accepted alongside an array of lines.
+		if (key === "run" && boundedString(value, MAX_MESSAGE_LENGTH)) {
+			out[key] = [value];
+			continue;
+		}
+		const arr = stringArray(value);
+		if (arr) out[key] = arr;
+	}
+	return out;
+}
+
 function resolveMessagePack(raw: unknown): PetMessagePack {
 	if (!isRecord(raw)) return {};
 	const pack: PetMessagePack = {};
@@ -156,7 +175,7 @@ function resolveMessagePack(raw: unknown): PetMessagePack {
 	if (isRecord(raw.intent)) {
 		const intent: Record<string, Record<string, string[]>> = {};
 		for (const [key, value] of Object.entries(raw.intent)) {
-			const bucket = stringRecordOfArrays(value);
+			const bucket = resolveIntentBucket(value);
 			if (bucket) intent[key] = bucket;
 		}
 		pack.intent = intent;
@@ -229,7 +248,10 @@ export function resolveConfig(raw: unknown): PokepetConfig {
 	}
 
 	if (isRecord(raw.messages) && isRecord(raw.messages.pets)) {
-		for (const [slug, pack] of Object.entries(raw.messages.pets)) config.messages.pets[slug] = resolveMessagePack(pack);
+		for (const [slug, pack] of Object.entries(raw.messages.pets).slice(0, MAX_MESSAGE_PACKS)) {
+			if (!slug || slug.length > MAX_LABEL_LENGTH) continue;
+			config.messages.pets[slug] = resolveMessagePack(pack);
+		}
 	}
 
 	if (isRecord(raw.dialog)) {

@@ -38,6 +38,19 @@
 
 # Changelog
 
+## 0.2.14 - Per-pet message packs (S3)
+
+- Added `messages.pets[slug]` in `neopokepetpi.json`
+  (slug = `asciiPetKey` or `imagePetSlug`), overriding
+  mood lines, `workingVoices`, time buckets and
+  intent `run`/`ok`/`fail`, with per-field fallback
+  to generic `content.ts` lines; empty arrays fall
+  through and unknown slugs use generic.
+- `idlePool`, `setMood` and `setWorkingLine` resolve
+  the active slug's pack; `content.ts` exposes
+  `moodLines`, `timeLines`, `intentRun`/`Ok`/`Fail`
+  resolvers. No new files in `~/.pi`.
+
 ## 0.2.13 - S2 fixes: colours, theme cache, render signature
 
 - `rgbTo256` uses the gray divisor 10 and system 0-15

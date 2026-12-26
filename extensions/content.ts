@@ -6,6 +6,7 @@
  * needs to change.
  */
 
+import type { PetMessagePack } from "./config.ts";
 import type { Mood } from "./mons.ts";
 
 export const MESSAGES: Record<Mood, string[]> = {
@@ -34,6 +35,15 @@ export const MESSAGES: Record<Mood, string[]> = {
 		"powering through for you",
 	],
 };
+
+/** Non-empty pack lines win; empty arrays fall through to generic. */
+const nonEmpty = (lines: string[] | undefined): lines is string[] => !!lines && lines.length > 0;
+
+/** Mood lines for a pack, falling back per mood to the generic table. */
+export function moodLines(mood: Mood, pack?: PetMessagePack): string[] {
+	const lines = pack?.mood?.[mood];
+	return nonEmpty(lines) ? [...lines] : MESSAGES[mood];
+}
 
 export type WorkingPhase =
 	| "agent"
@@ -144,21 +154,23 @@ const WORKING_VOICES: Record<string, string[]> = {
 };
 
 const workingPoolCache = new Map<string, string[]>();
-function workingPool(monKey: string, phase: WorkingPhase): string[] {
+function workingPool(monKey: string, phase: WorkingPhase, pack?: PetMessagePack): string[] {
 	// Memoised: the voice tables are static, so build each pool once.
-	const key = `${monKey}\0${phase}`;
+	// A pack override keys by its own lines; empty falls through.
+	const override = pack?.workingVoices;
+	const key = nonEmpty(override) ? `${monKey}\0${phase}\0${override.join("\0")}` : `${monKey}\0${phase}`;
 	const cached = workingPoolCache.get(key);
 	if (cached) return cached;
 	const pool = [
 		...(WORKING_BASE[phase] ?? WORKING_BASE.working),
-		...(WORKING_VOICES[monKey] ?? WORKING_VOICES.pikachu),
+		...(nonEmpty(override) ? override : (WORKING_VOICES[monKey] ?? WORKING_VOICES.pikachu)),
 	];
 	workingPoolCache.set(key, pool);
 	return pool;
 }
 
-export function workingMessage(monKey: string, phase: WorkingPhase, detail?: string): string {
-	const pool = workingPool(monKey, phase);
+export function workingMessage(monKey: string, phase: WorkingPhase, detail?: string, pack?: PetMessagePack): string {
+	const pool = workingPool(monKey, phase, pack);
 	const pickIndex = Math.floor(Math.random() * pool.length);
 	const line = pool[pickIndex] ?? WORKING_BASE.working[0]!;
 	return detail ? `${line} · ${detail}` : line;
@@ -171,6 +183,12 @@ export const TIME_LINES: Record<string, string[]> = {
 	latenight: ["the world's asleep... except us", "late-night legend", "one more commit, then bed?"],
 	weekend: ["coding on a weekend? dedication ✦", "weekend warrior!"],
 };
+
+/** Time-bucket lines for a pack, falling back to the generic table. */
+export function timeLines(bucket: string, pack?: PetMessagePack): string[] {
+	const lines = pack?.time?.[bucket];
+	return nonEmpty(lines) ? [...lines] : (TIME_LINES[bucket] ?? []);
+}
 
 export const FILE_REACT: Record<string, string[]> = {
 	test: ["writing tests? *proud*", "coverage ++ ✦"],
@@ -283,6 +301,24 @@ export const INTENT_FAIL: Record<Intent, string[]> = {
 	review: ["found some notes...", "needs another pass"],
 	dangerous: ["that was spicy...", "*hides* not that one"],
 };
+
+/** Intent `run` line for a pack, falling back to the generic table. */
+export function intentRun(intent: Intent, pack?: PetMessagePack): string {
+	const lines = pack?.intent?.[intent]?.run;
+	return nonEmpty(lines) ? lines[0]! : INTENT_RUN[intent];
+}
+
+/** Intent `ok` lines for a pack, falling back to the generic table. */
+export function intentOk(intent: Intent, pack?: PetMessagePack): string[] {
+	const lines = pack?.intent?.[intent]?.ok;
+	return nonEmpty(lines) ? [...lines] : INTENT_OK[intent];
+}
+
+/** Intent `fail` lines for a pack, falling back to the generic table. */
+export function intentFail(intent: Intent, pack?: PetMessagePack): string[] {
+	const lines = pack?.intent?.[intent]?.fail;
+	return nonEmpty(lines) ? [...lines] : INTENT_FAIL[intent];
+}
 
 /** Categorize an edited file path for a flavored reaction. */
 export function fileCategory(path: string): keyof typeof FILE_REACT {
