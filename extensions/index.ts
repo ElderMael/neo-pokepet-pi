@@ -6,10 +6,11 @@
  * `style image`.
  */
 
-import { type ChildProcess, execSync, spawn } from "node:child_process";
+import { execSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { awakeInfo, awakePid, isAwake, startAwake, stopAwake } from "./awake.ts";
 import { bar, c, dim } from "./colors.ts";
 import {
 	CELEBRATORY,
@@ -60,6 +61,7 @@ import {
 	supportsNativeImagePets,
 	supportsTrueColorPets,
 } from "./petdex-widget.ts";
+import { buildLargeFrame, hasLargeArt } from "./sprites.ts";
 import {
 	applySavedState,
 	ENERGY_DECAY_PER_MS,
@@ -101,82 +103,6 @@ let activeImagePet: PetdexPet | undefined;
 const MAX_WIDGET_COLUMNS = 72;
 const MIN_WIDGET_COLUMNS = 24;
 const WIDGET_MARGIN_COLUMNS = 4;
-
-// ---------------------------------------------------------------------------
-// Keep-awake (system sleep inhibitor)
-// ---------------------------------------------------------------------------
-
-let awakeProc: ChildProcess | null = null;
-let awakeMethod = "";
-let awakeReason = "";
-
-function isAwake(): boolean {
-	return awakeProc !== null && awakeProc.exitCode === null && !awakeProc.killed;
-}
-
-function awakeInfo(): { active: boolean; method: string; reason: string } {
-	return { active: isAwake(), method: awakeMethod, reason: awakeReason };
-}
-
-function startAwake(
-	reason: string,
-	onError: (msg: string) => void,
-): { supported: boolean; ok: boolean; method?: string } {
-	if (isAwake()) return { supported: true, ok: true, method: "already running" };
-
-	let cmd: string;
-	let args: string[];
-	let method: string;
-	if (process.platform === "darwin") {
-		cmd = "caffeinate";
-		args = ["-dimsu"];
-		method = "caffeinate";
-	} else if (process.platform === "linux") {
-		cmd = "systemd-inhibit";
-		args = [
-			"--what=idle:sleep",
-			"--who=neo-pokepet-pi",
-			`--why=${reason || "keeping awake"}`,
-			"--mode=block",
-			"sleep",
-			"infinity",
-		];
-		method = "systemd-inhibit";
-	} else {
-		return { supported: false, ok: false };
-	}
-
-	try {
-		const proc = spawn(cmd, args, { stdio: "ignore", detached: false });
-		proc.on("error", (err) => {
-			awakeProc = null;
-			onError(`keep-awake failed: ${err.message}`);
-		});
-		proc.on("exit", () => {
-			if (awakeProc === proc) awakeProc = null;
-		});
-		awakeProc = proc;
-		awakeMethod = method;
-		awakeReason = reason;
-		return { supported: true, ok: true, method };
-	} catch {
-		awakeProc = null;
-		return { supported: true, ok: false };
-	}
-}
-
-function stopAwake(): void {
-	if (awakeProc && awakeProc.exitCode === null) {
-		try {
-			awakeProc.kill();
-		} catch {
-			/* ignore */
-		}
-	}
-	awakeProc = null;
-	awakeMethod = "";
-	awakeReason = "";
-}
 
 const pick = <T>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)]!;
 const asciiMon = (): Mon => MON[state.asciiPetKey] ?? MON.pikachu!;
@@ -365,7 +291,10 @@ function renderAsciiFrame(): string[] {
 	const m = asciiMon();
 	const frameIdx = Math.floor(state.frameIdx / 3);
 	const frameOpts = { lively: state.energy > 60, weak: state.energy < 15 };
-	const frame = buildFrame(m, state.mood, frameIdx, frameOpts);
+	const frame =
+		state.size === "large" && hasLargeArt(state.asciiPetKey)
+			? buildLargeFrame(state.asciiPetKey, m, state.mood, frameIdx, frameOpts)
+			: buildFrame(m, state.mood, frameIdx, frameOpts);
 	const bodyColor = MOOD_COLOR[state.mood] ?? m.color;
 	return frame.map((line) => c(bodyColor, line));
 }
@@ -1017,6 +946,16 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 						return ctx.ui.notify(`Set ${is5h ? "5h" : "weekly"} cap to ${fmtTokens(cap)} tokens.`, "info");
 					}
 
+					case "size": {
+						const size = value.toLowerCase();
+						if (size !== "small" && size !== "large") return ctx.ui.notify("Usage: /pet size small|large", "error");
+						state.size = size;
+						saveState();
+						lastRendered = "";
+						render();
+						return ctx.ui.notify(`Pet size set to ${size}.`, "info");
+					}
+
 					case "hide":
 						state.visible = false;
 						saveState();
@@ -1043,7 +982,7 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 							);
 						}
 						const reason = sub === "on" ? "" : value;
-						const res = startAwake(reason, (msg) => ctx.ui.notify(`Warning: ${msg}`, "error"));
+						const res = await startAwake(reason, (msg) => ctx.ui.notify(`Warning: ${msg}`, "error"));
 						if (!res.supported) return ctx.ui.notify(`Keep-awake isn't supported on ${process.platform}.`, "error");
 						if (!res.ok) return ctx.ui.notify("Couldn't start keep-awake (inhibitor failed to launch).", "error");
 						lastRendered = "";
@@ -1115,7 +1054,7 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 							"Active Pokepet Processes:",
 							`  - Name: neo-pokepet-pi Extension Server (PID: ${process.pid}, Port: ${status.serverPort || "Not listening"})`,
 							`  - Name: neo-pokepet-pi Electron Companion (PID: ${status.electronPid ?? "Not running"})`,
-							`  - Name: Keep-Awake (${awakeMethod || "None"}) (PID: ${awakeProc?.pid ?? "Not running"})`,
+							`  - Name: Keep-Awake (${awakeInfo().method || "None"}) (PID: ${awakePid() ?? "Not running"})`,
 						];
 
 						if (value) {
@@ -1153,7 +1092,7 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 								stopElectron();
 								return ctx.ui.notify("Electron companion process terminated.", "info");
 							}
-							if (awakeProc && pidToKill === awakeProc.pid) {
+							if (awakePid() !== null && pidToKill === awakePid()) {
 								stopAwake();
 								lastRendered = "";
 								setMood("sleep", { message: "lock released - nap time" });

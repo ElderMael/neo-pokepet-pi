@@ -82,35 +82,44 @@ function buildSpawn(reason: string): { cmd: string; args: string[]; label: strin
  * updates the stored reason. `onError` fires if the inhibitor binary is missing
  * or the process dies unexpectedly.
  */
-export function startAwake(reason: string, onError?: (msg: string) => void): AwakeResult {
+export function startAwake(reason: string, onError?: (msg: string) => void): Promise<AwakeResult> {
 	reasonText = reason;
-	if (active && proc) return { ok: true, method, supported: true };
+	if (active && proc) return Promise.resolve({ ok: true, method, supported: true });
 
 	const spec = buildSpawn(reason);
-	if (!spec) return { ok: false, method: "", supported: false };
+	if (!spec) return Promise.resolve({ ok: false, method: "", supported: false });
 
-	try {
-		proc = spawn(spec.cmd, spec.args, { stdio: "ignore", detached: false });
-		method = spec.label;
-		active = true;
-
-		proc.on("error", () => {
+	return new Promise((resolve) => {
+		try {
+			proc = spawn(spec.cmd, spec.args, { stdio: "ignore", detached: false });
+			method = spec.label;
+			active = true;
+			let settled = false;
+			proc.once("spawn", () => {
+				if (!settled) {
+					settled = true;
+					resolve({ ok: true, method: spec.label, supported: true });
+				}
+			});
+			proc.on("error", () => {
+				active = false;
+				proc = null;
+				onError?.(`couldn't keep awake — '${spec.cmd}' not available on this system`);
+				if (!settled) {
+					settled = true;
+					resolve({ ok: false, method: spec.label, supported: true });
+				}
+			});
+			proc.on("exit", () => {
+				active = false;
+				proc = null;
+			});
+		} catch {
 			active = false;
 			proc = null;
-			onError?.(`couldn't keep awake — '${spec.cmd}' not available on this system`);
-		});
-		proc.on("exit", () => {
-			// Unexpected exit (or our own kill): reflect that we're no longer holding.
-			active = false;
-			proc = null;
-		});
-
-		return { ok: true, method: spec.label, supported: true };
-	} catch {
-		active = false;
-		proc = null;
-		return { ok: false, method: "", supported: true };
-	}
+			resolve({ ok: false, method: "", supported: true });
+		}
+	});
 }
 
 /** Release the lock and let the system sleep normally again. */
@@ -134,4 +143,9 @@ export function isAwake(): boolean {
 
 export function awakeInfo(): { active: boolean; method: string; reason: string } {
 	return { active, method, reason: reasonText };
+}
+
+/** PID of the live inhibitor process, or null. */
+export function awakePid(): number | null {
+	return proc?.pid ?? null;
 }
