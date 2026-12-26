@@ -92,18 +92,19 @@ function* readLinesChunked(file: string): Generator<string> {
 	try {
 		const chunk = Buffer.alloc(1024 * 1024);
 		let buf = "";
+		let start = 0;
 		for (;;) {
 			const n = readSync(fd, chunk, 0, chunk.length, null);
 			if (n === 0) break;
 			buf += chunk.subarray(0, n).toString("utf8");
-			let nl = buf.indexOf("\n");
+			let nl = buf.indexOf("\n", start);
 			while (nl !== -1) {
-				yield buf.slice(0, nl);
-				buf = buf.slice(nl + 1);
-				nl = buf.indexOf("\n");
+				yield buf.slice(start, nl);
+				start = nl + 1;
+				nl = buf.indexOf("\n", start);
 			}
 		}
-		if (buf) yield buf;
+		if (start < buf.length) yield buf.slice(start);
 	} finally {
 		closeSync(fd);
 	}

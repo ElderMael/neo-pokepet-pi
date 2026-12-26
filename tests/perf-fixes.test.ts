@@ -321,6 +321,37 @@ test("should early-return on a cheap ASCII signature before building frame/statu
 	assert.match(src, /runtime\.lastRendered = "hidden";[\s\S]*?lastCheapSignature = "";/);
 });
 
+test("should yield lines via a start offset without re-slicing the remainder", async () => {
+	// given: readLinesChunked source and a >1 MiB file of many short lines
+	// ending in an unterminated usage entry
+	const src = readFileSync(join(repoRoot, "extensions/usage.ts"), "utf8");
+	const fn = src.slice(src.indexOf("function* readLinesChunked"), src.indexOf("export function parseFile"));
+	const { invalidateUsageCache, parseFile } = await import("../extensions/usage.ts");
+	const dir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-readlines-"));
+	const path = join(dir, "many.jsonl");
+	const entry = JSON.stringify({
+		timestamp: new Date().toISOString(),
+		message: { usage: { totalTokens: 7, cost: { total: 0 } } },
+	});
+	writeFileSync(path, `${"x\n".repeat(600_000)}${entry}`);
+	invalidateUsageCache();
+	// when parsing the file
+	let entries: ReturnType<typeof parseFile>;
+	try {
+		entries = parseFile(path, Date.now());
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+	// then: only the yielded line is sliced via a start offset, the
+	// remainder is never re-sliced, and the unterminated last line parses
+	assert.match(fn, /let start = 0;/);
+	assert.match(fn, /yield buf\.slice\(start, nl\);/);
+	assert.match(fn, /start = nl \+ 1;/);
+	assert.equal((fn.match(/buf = buf\.slice/g) ?? []).length, 0);
+	assert.equal(entries.length, 1);
+	assert.equal(entries[0]?.tokens, 7);
+});
+
 test("should return undefined for a long command with no intent marker", async () => {
 	// given: a long command with no intent marker
 	const { detectIntent } = await import("../extensions/content.ts");
