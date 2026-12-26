@@ -1,3 +1,8 @@
+## 0.2.8 - Review fixes (QA, security, architecture)
+
+- Fixed QA, security and architecture review findings: content-keyed pet
+  cache, capped downloads, one command table and one `working` contract.
+
 ## 0.2.7 - Slices S7-S14 (#7,#15-#20,#22,#24-#34)
 
 - S7: split `index.ts` god-file into `pet-controller.ts`, `render.ts`,
