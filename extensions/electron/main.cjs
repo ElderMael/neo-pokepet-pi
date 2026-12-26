@@ -42,6 +42,7 @@ if (isMac) {
 }
 
 let mainWindow = null;
+let onTopTimer = null;
 let port = 0;
 let launchToken = "";
 
@@ -154,6 +155,7 @@ function createWindow() {
 	// don't need this, so we leave their native behavior untouched.
 	if (isLinux) {
 		mainWindow.on("blur", reassertAlwaysOnTop);
+		onTopTimer = setInterval(reassertAlwaysOnTop, 1000);
 	}
 
 	// Surface renderer crashes instead of silently spawning an invisible window.
@@ -172,6 +174,8 @@ function createWindow() {
 	});
 
 	mainWindow.on("closed", () => {
+		if (onTopTimer) clearInterval(onTopTimer);
+		onTopTimer = null;
 		mainWindow = null;
 	});
 }

@@ -102,8 +102,8 @@ export function readCachedNativePet(path: string): NativeRenderedPet | undefined
 				)
 					return undefined;
 				if (!isSafeCacheFilename(frame.filename)) return undefined;
-				const framePath = join(root, frame.filename);
-				if (!existsSync(framePath)) return undefined;
+				const framePath = resolveContainedPath(root, frame.filename);
+				if (!framePath || !existsSync(framePath)) return undefined;
 				frames[state].push({
 					...frame,
 					base64: readFileSync(framePath).toString("base64"),

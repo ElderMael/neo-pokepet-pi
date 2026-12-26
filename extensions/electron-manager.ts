@@ -665,7 +665,9 @@ export function startElectronManager(): void {
 						"Content-Type": `image/${ext}`,
 						"Content-Length": sheetStat.size,
 					});
-					createReadStream(pet.spritesheetPath).pipe(res);
+					createReadStream(pet.spritesheetPath)
+						.on("error", () => res.destroy())
+						.pipe(res);
 				}
 			} else {
 				res.writeHead(404);

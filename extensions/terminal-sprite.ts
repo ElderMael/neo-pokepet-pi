@@ -2,7 +2,9 @@
  * In-terminal Petdex sprite preparation (terminal style).
  */
 
-import { loadLocalPetdexPet } from "./petdex.ts";
+import { statSync } from "node:fs";
+import { join } from "node:path";
+import { loadLocalPetdexPet, type PetdexPet } from "./petdex.ts";
 import { type NativeRenderedPet, prepareNativePetdexPet } from "./petdex-native-renderer.ts";
 import { type RenderedPet, renderPetdexPetForColumns } from "./petdex-renderer.ts";
 import { supportsNativeImagePets, supportsTrueColorPets } from "./petdex-widget.ts";
@@ -15,11 +17,21 @@ export const terminalSprite = {
 	nativePet: undefined as NativeRenderedPet | undefined,
 	// Decoded native pet, memoised until slug/size/cols change.
 	decodedNativePet: undefined as NativeRenderedPet | undefined,
-	decodedKey: undefined as { slug: string; size: string; cols: number } | undefined,
+	decodedKey: undefined as { slug: string; size: string; cols: number; fingerprint: string } | undefined,
 	unsupported: false,
-	petKey: undefined as { slug: string; size: string; cols: number } | undefined,
+	petKey: undefined as { slug: string; size: string; cols: number; fingerprint: string } | undefined,
 	preparing: false,
 };
+
+function petFingerprint(pet: PetdexPet): string {
+	try {
+		const a = statSync(join(pet.dir, "pet.json"));
+		const b = statSync(pet.spritesheetPath);
+		return `${a.mtimeMs}:${a.size}:${b.mtimeMs}:${b.size}`;
+	} catch {
+		return "";
+	}
+}
 
 export async function prepareTerminalSprite(): Promise<void> {
 	if (state.style !== "terminal" || !state.imagePetSlug) return;
@@ -28,6 +40,7 @@ export async function prepareTerminalSprite(): Promise<void> {
 	runtime.activeImagePet = pet;
 	const cols = widgetColumns();
 	const size = state.size;
+	const fingerprint = petFingerprint(pet);
 	// Decoded memo first: it is reachable when nativePet was cleared
 	// externally but the decoded pet survived.
 	if (
@@ -36,6 +49,7 @@ export async function prepareTerminalSprite(): Promise<void> {
 		terminalSprite.decodedKey?.slug === pet.slug &&
 		terminalSprite.decodedKey.size === size &&
 		terminalSprite.decodedKey.cols === cols &&
+		terminalSprite.decodedKey.fingerprint === fingerprint &&
 		supportsNativeImagePets()
 	) {
 		terminalSprite.nativePet = terminalSprite.decodedNativePet;
@@ -49,7 +63,8 @@ export async function prepareTerminalSprite(): Promise<void> {
 		terminalSprite.petKey &&
 		terminalSprite.petKey.slug === pet.slug &&
 		terminalSprite.petKey.size === size &&
-		terminalSprite.petKey.cols === cols
+		terminalSprite.petKey.cols === cols &&
+		terminalSprite.petKey.fingerprint === fingerprint
 	) {
 		return;
 	}
@@ -61,13 +76,14 @@ export async function prepareTerminalSprite(): Promise<void> {
 				terminalSprite.decodedNativePet &&
 				terminalSprite.decodedKey?.slug === pet.slug &&
 				terminalSprite.decodedKey.size === size &&
-				terminalSprite.decodedKey.cols === cols
+				terminalSprite.decodedKey.cols === cols &&
+				terminalSprite.decodedKey.fingerprint === fingerprint
 			) {
 				terminalSprite.nativePet = terminalSprite.decodedNativePet;
 			} else {
 				terminalSprite.nativePet = await prepareNativePetdexPet(pet);
 				terminalSprite.decodedNativePet = terminalSprite.nativePet;
-				terminalSprite.decodedKey = { slug: pet.slug, size, cols };
+				terminalSprite.decodedKey = { slug: pet.slug, size, cols, fingerprint };
 			}
 			terminalSprite.ansiPet = undefined;
 			terminalSprite.unsupported = false;
@@ -86,14 +102,14 @@ export async function prepareTerminalSprite(): Promise<void> {
 			terminalSprite.ansiPet = undefined;
 			terminalSprite.unsupported = true;
 		}
-		terminalSprite.petKey = { slug: pet.slug, size, cols };
+		terminalSprite.petKey = { slug: pet.slug, size, cols, fingerprint };
 		runtime.lastRendered = "";
 		callRender();
 	} catch (err) {
 		// Cache the failure: mark unsupported with this pet/size/width so
 		// render()/tick() does not retry and re-notify every 180 ms.
 		terminalSprite.unsupported = true;
-		terminalSprite.petKey = { slug: pet.slug, size, cols };
+		terminalSprite.petKey = { slug: pet.slug, size, cols, fingerprint };
 		runtime.ctxRef?.ui.notify(
 			`Couldn't prepare terminal sprite: ${err instanceof Error ? err.message : "unknown error"}; showing ASCII.`,
 			"error",

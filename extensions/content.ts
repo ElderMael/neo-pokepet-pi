@@ -324,11 +324,12 @@ function detectIntentLower(x: string): Intent | undefined {
 		return "test";
 	// First-token dispatch: an anchored match reads at most three tokens,
 	// so common `git` / package-manager commands never scan the whole string.
+	const compound = /&&|\||;/.test(x);
 	const head = /^\s*(\S+)(?:\s+(\S+))?(?:\s+(\S+))?/.exec(x);
 	const first = head?.[1];
 	const second = head?.[2];
 	const third = head?.[3];
-	if (first === "git" && second) {
+	if (!compound && first === "git" && second) {
 		switch (second) {
 			case "commit":
 				return "commit";
@@ -350,7 +351,7 @@ function detectIntentLower(x: string): Intent | undefined {
 				return "review";
 		}
 	}
-	if ((first === "npm" || first === "yarn" || first === "pnpm" || first === "bun") && second) {
+	if (!compound && (first === "npm" || first === "yarn" || first === "pnpm" || first === "bun") && second) {
 		const sub = second === "run" ? third : second;
 		if (sub === "test") return "test";
 		if (sub === "build") return "build";
@@ -358,6 +359,7 @@ function detectIntentLower(x: string): Intent | undefined {
 		if (sub === "dev" || sub === "start" || sub === "serve") return "server";
 		if (sub === "install" || sub === "add" || sub === "i") return "install";
 	}
+	if (hasAny(x, ["npm", "yarn", "pnpm", "bun"]) && /\btest\b/.test(x)) return "test";
 	// Fallback scan for commands that do not start with the matched tool:
 	// each regex only runs when a cheap `includes()` pre-check passes.
 	if (x.includes("git") && x.includes("commit") && /git\s+commit/.test(x)) return "commit";

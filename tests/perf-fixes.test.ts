@@ -12,7 +12,7 @@ test.after(() => {
 	rmSync(petsDir, { recursive: true, force: true });
 });
 
-test("should serve pet cache hits by stat only and miss on stat change", async () => {
+test("should re-hash pet cache hits and miss on same-mtime/same-size rewrite", async () => {
 	// given a pet loaded once, with a fixed mtime
 	const { loadLocalPetdexPet } = await import("../extensions/petdex.ts");
 	const dir = join(petsDir, "perf-pet");
@@ -29,10 +29,10 @@ test("should serve pet cache hits by stat only and miss on stat change", async (
 	utimesSync(join(dir, "spritesheet.png"), fixed, fixed);
 	// when loading, rewriting same-mtime/same-size, and loading again
 	assert.equal(loadLocalPetdexPet("perf-pet")?.metadata.displayName, "One");
-	write("Two"); // same size, same mtime: stat-only hit, no re-read
+	write("Two"); // same size, same mtime: content hash misses
 	utimesSync(join(dir, "pet.json"), fixed, fixed);
-	// then the hit returns the cached pet without re-reading pet.json
-	assert.equal(loadLocalPetdexPet("perf-pet")?.metadata.displayName, "One");
+	// then the hit re-hashes and sees the new content
+	assert.equal(loadLocalPetdexPet("perf-pet")?.metadata.displayName, "Two");
 	// when bumping the mtime, then loading again
 	utimesSync(join(dir, "pet.json"), new Date("2021-01-01T00:00:00.000Z"), new Date("2021-01-01T00:00:00.000Z"));
 	// then the stat miss reloads and sees the new content
@@ -58,9 +58,9 @@ test("should validate the native cache root once and join frames by basename", (
 		src.indexOf("export function writeCachedNativePet"),
 	);
 	// when counting containment walks in it
-	// then it resolves the root once and joins each frame by basename
-	assert.equal((fn.match(/resolveContainedPath\(/g) ?? []).length, 1);
-	assert.equal((fn.match(/join\(root, frame\.filename\)/g) ?? []).length, 1);
+	// then it resolves the root once and per frame, never by plain join
+	assert.ok((fn.match(/resolveContainedPath\(/g) ?? []).length >= 2);
+	assert.doesNotMatch(fn, /join\(root, frame\.filename\)/);
 });
 
 test("should memoise the decoded native pet in terminalSprite on slug/size/cols", () => {
@@ -110,7 +110,10 @@ test("should stream /spritesheet with ETag/Last-Modified and immutable Cache-Con
 	);
 	// when serving the spritesheet
 	// then it streams with validators and 304s, never re-reading the whole file
-	assert.match(handler, /createReadStream\(pet\.spritesheetPath\)\.pipe\(res\)/);
+	assert.match(
+		handler,
+		/createReadStream\(pet\.spritesheetPath\)[\s\S]*?\.on\("error", \(\) => res\.destroy\(\)\)[\s\S]*?\.pipe\(res\)/,
+	);
 	assert.match(handler, /ETag: etag/);
 	assert.match(handler, /"Last-Modified": lastModified/);
 	assert.match(handler, /"Cache-Control": "public, max-age=31536000, immutable"/);
@@ -251,9 +254,9 @@ test("should resolve the pet dir once and hash no file on a cache hit", () => {
 	const src = readFileSync(join(repoRoot, "extensions/petdex.ts"), "utf8");
 	const fn = src.slice(src.indexOf("export function loadLocalPetdexPet"), src.indexOf("\nexport function listLocal"));
 	// when counting dir resolutions and hashes in it
-	// then it resolves the dir once and never hashes
+	// then it resolves the dir once and re-hashes on a hit
 	assert.equal((fn.match(/resolvePetdexPetDir\(/g) ?? []).length, 1);
-	assert.equal((fn.match(/createHash|petCacheKey/g) ?? []).length, 0);
+	assert.ok((fn.match(/hashFile\(/g) ?? []).length >= 2);
 });
 
 test("should pre-check detectIntent with includes and first-token dispatch", async () => {
@@ -490,13 +493,14 @@ test("should hoist ANSI regexes and read RGBA bytes without per-pixel objects (#
 	assert.equal(visibleWidth("\x1b[38;2;1;2;3mhi\x1b[0m"), 2);
 });
 
-test("should re-assert always-on-top on blur only, with no interval (#49)", () => {
+test("should re-assert always-on-top on blur and on a Linux interval", () => {
 	// given: electron main.cjs
 	const src = readFileSync(join(repoRoot, "extensions/electron/main.cjs"), "utf8");
 	// when: inspecting the guard
-	// then: no timer, but the blur handler remains
-	assert.doesNotMatch(src, /setInterval|onTopTimer|startAlwaysOnTopGuard/);
+	// then: the blur handler remains, and a Linux-only interval re-asserts
 	assert.match(src, /mainWindow\.on\("blur", reassertAlwaysOnTop\)/);
+	assert.match(src, /if \(isLinux\) \{[\s\S]*?onTopTimer = setInterval\(reassertAlwaysOnTop, 1000\)/);
+	assert.match(src, /if \(onTopTimer\) clearInterval\(onTopTimer\)/);
 });
 
 test("should compute basename once and keep the motion watchdog polling (#49)", () => {

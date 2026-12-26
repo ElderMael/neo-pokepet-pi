@@ -5,6 +5,7 @@
  * The public gallery manifest points at the same files over HTTPS.
  */
 
+import { createHash } from "node:crypto";
 import {
 	existsSync,
 	lstatSync,
@@ -193,9 +194,22 @@ function sameFingerprint(a: FileFingerprint, b: FileFingerprint): boolean {
 	return a.mtimeMs === b.mtimeMs && a.size === b.size;
 }
 
-// Validated on hit by statSync only: a changed {mtimeMs, size} or a missing
-// file misses. A same-mtime/same-size rewrite is accepted as unchanged.
-const petCache = new Map<string, { pet: PetdexPet; petJson: FileFingerprint; spritesheet: FileFingerprint }>();
+function hashFile(path: string): string {
+	return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+
+// Hit re-hashes both files: a same-mtime/same-size rewrite misses on
+// content, so stale metadata is never served.
+const petCache = new Map<
+	string,
+	{
+		pet: PetdexPet;
+		petJson: FileFingerprint;
+		spritesheet: FileFingerprint;
+		petJsonHash: string;
+		spritesheetHash: string;
+	}
+>();
 export function invalidatePetCache(slug?: string): void {
 	if (slug) petCache.delete(slug);
 	else petCache.clear();
@@ -210,7 +224,9 @@ export function loadLocalPetdexPet(slug: string): PetdexPet | undefined {
 			hit &&
 			hit.pet.dir === dir &&
 			sameFingerprint(fingerprintOf(join(dir, "pet.json")), hit.petJson) &&
-			sameFingerprint(fingerprintOf(hit.pet.spritesheetPath), hit.spritesheet)
+			sameFingerprint(fingerprintOf(hit.pet.spritesheetPath), hit.spritesheet) &&
+			hashFile(join(dir, "pet.json")) === hit.petJsonHash &&
+			hashFile(hit.pet.spritesheetPath) === hit.spritesheetHash
 		)
 			return hit.pet;
 	} catch {
@@ -232,6 +248,8 @@ export function loadLocalPetdexPet(slug: string): PetdexPet | undefined {
 				pet,
 				petJson: fingerprintOf(petJsonPath),
 				spritesheet: fingerprintOf(spritesheetPath),
+				petJsonHash: hashFile(petJsonPath),
+				spritesheetHash: hashFile(spritesheetPath),
 			});
 		} catch {
 			/* ignore */
