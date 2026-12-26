@@ -46,7 +46,7 @@ test("maps pi moods to Petdex sprite rows", async () => {
 	assert.equal(selectPetdexState("sleep"), "idle");
 	assert.equal(selectPetdexState("talking"), "wave");
 	assert.equal(selectPetdexState("thinking"), "review");
-	assert.equal(selectPetdexState("working"), "running");
+	assert.equal(selectPetdexState("working"), "runRight");
 	assert.equal(selectPetdexState("working", "review"), "review");
 	assert.equal(selectPetdexState("happy"), "jump");
 	assert.equal(selectPetdexState("hatch"), "jump");

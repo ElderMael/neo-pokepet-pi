@@ -77,7 +77,7 @@ export function selectPetdexState(mood: Mood, intent?: Intent): PetdexState {
 		case "thinking":
 			return "review";
 		case "working":
-			return "running";
+			return "runRight";
 		case "happy":
 		case "hatch":
 			return "jump";
@@ -91,7 +91,14 @@ export function selectPetdexState(mood: Mood, intent?: Intent): PetdexState {
 }
 
 export function getRenderedPetFrame(rendered: RenderedPet, mood: Mood, idx: number, intent?: Intent): string[] {
-	const state = selectPetdexState(mood, intent);
+	// working uses rows 1-2 (runRight/runLeft), alternating by idx, agreeing
+	// with the Electron renderer's direction-aware working rows.
+	const state =
+		mood === "working" && intent !== "review"
+			? idx % 2 === 0
+				? "runRight"
+				: "runLeft"
+			: selectPetdexState(mood, intent);
 	const frames = rendered.frames[state] ?? rendered.frames.idle;
 	return frames[idx % frames.length] ?? frames[0] ?? [];
 }

@@ -311,9 +311,12 @@ function getSerializedState() {
 	};
 }
 
+let lastBroadcastData = "";
 export function broadcastState(): void {
 	if (sseClients.length === 0) return;
 	const data = JSON.stringify(getSerializedState());
+	if (data === lastBroadcastData) return;
+	lastBroadcastData = data;
 	for (const client of sseClients) {
 		try {
 			client.write(`data: ${data}\n\n`);

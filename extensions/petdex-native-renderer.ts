@@ -179,7 +179,12 @@ export function getNativePetdexFrame(
 	idx: number,
 	intent?: Intent,
 ): NativePetdexFrame | undefined {
-	const state = selectPetdexState(mood, intent);
+	const state =
+		mood === "working" && intent !== "review"
+			? idx % 2 === 0
+				? "runRight"
+				: "runLeft"
+			: selectPetdexState(mood, intent);
 	const frames = rendered.frames[state] ?? rendered.frames.idle;
 	return frames[idx % frames.length] ?? frames[0];
 }

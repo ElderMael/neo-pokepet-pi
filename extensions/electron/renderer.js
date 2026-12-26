@@ -62,6 +62,7 @@ let clickActive = false;
 let overrideMood = null;
 let clickTimeout = null;
 let bubbleTimeout = null;
+let lastBubbleText = null;
 
 const GENERAL_QUOTES = [
 	"Keep coding, you're doing great! ✦",
@@ -103,7 +104,10 @@ const HURTING_QUOTES = [
 ];
 
 function showBubble(text, duration = 5000) {
+	if (text && text === lastBubbleText && speechBubbleEl.classList.contains("visible")) return;
+	lastBubbleText = text || null;
 	if (!text) {
+		if (bubbleTimeout) clearTimeout(bubbleTimeout);
 		speechBubbleEl.classList.remove("visible");
 		speechBubbleEl.classList.remove("success");
 		speechBubbleEl.classList.remove("error");

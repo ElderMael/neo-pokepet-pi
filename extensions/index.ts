@@ -240,6 +240,10 @@ async function prepareTerminalSprite(): Promise<void> {
 		lastRendered = "";
 		render();
 	} catch (err) {
+		// Cache the failure: mark unsupported with this pet/size/width so
+		// render()/tick() does not retry and re-notify every 180 ms.
+		termSpriteUnsupported = true;
+		termPetKey = { slug: pet.slug, size, cols };
 		ctxRef?.ui.notify(
 			`Couldn't prepare terminal sprite: ${err instanceof Error ? err.message : "unknown error"}; showing ASCII.`,
 			"error",
@@ -370,7 +374,10 @@ function render(): void {
 	if (!ctxRef?.hasUI) return;
 	if (!state.visible) {
 		ctxRef.ui.setWidget("pokepet", undefined);
-		stopElectron();
+		if (lastRendered !== "hidden") {
+			stopElectron();
+			lastRendered = "hidden";
+		}
 		return;
 	}
 
@@ -476,6 +483,7 @@ function tick(): void {
 	const now = Date.now();
 	const elapsed = now - lastEnergyTick;
 	lastEnergyTick = now;
+	if (!state.visible) return;
 	state.frameIdx++;
 	addEnergy(-elapsed * ENERGY_DECAY_PER_MS);
 
