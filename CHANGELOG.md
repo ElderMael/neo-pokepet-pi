@@ -38,6 +38,17 @@
 
 # Changelog
 
+## 0.2.22 - S7: integration, docs, demo
+
+- Full `neopokepetpi.json` config reference in
+  `README.md`: every key, default, bound and
+  precedence (argument > config > default),
+  including a complete example. Fresh
+  `demo.png` captured from the real
+  `statusMeterLines`/`orderPetLines` render:
+  themed `accent` bars, `cost` and `1h`
+  custom bars, side (`right`) dialog.
+
 ## 0.2.21 - S6 fixes: bar values
 
 - Energy segments render through `themedBar`, honouring

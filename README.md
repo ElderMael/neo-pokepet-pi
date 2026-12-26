@@ -212,6 +212,90 @@ the pet art into one row set. Native images
 have no row primitive in pi-tui, so native
 `left`/`right` fall back to the `below` stack.
 
+## Configuration: `neopokepetpi.json`
+
+All S1–S6 settings live in one file,
+`~/.pi/agent/neopokepetpi.json`. It is
+read on the next `render()` / command
+(cached by mtime+size+inode); there is
+no file watcher. Unknown keys are
+ignored; an invalid value falls back
+per-field, never whole-file. A file
+larger than 1 MiB falls back to all
+defaults. Precedence everywhere:
+**argument > config > built-in default**.
+Commands that write (`/pet feed <n>`,
+`/pet zoom <n>`, `/pet dialog <pos>`)
+rewrite this file atomically, keeping
+other keys. `/pet limit` is the
+exception: it writes the 5h/week caps
+to `~/.pi/agent/pokepet-state.json`,
+not here.
+
+```json
+{
+  "feed": { "amount": 30 },
+  "bars": {
+    "glyphs": { "filled": "▓", "empty": "░" },
+    "cells": { "energy": 4, "h5": 6, "week": 6 },
+    "thresholds": [{ "pct": 70 }, { "pct": 90 }],
+    "colors": { "energy": "accent", "h5": "accent", "week": "accent" },
+    "theme": "live"
+  },
+  "messages": {
+    "pets": {
+      "pikachu": {
+        "mood": { "idle": ["pika idle"] },
+        "workingVoices": ["pika voice"],
+        "time": { "morning": ["pika morning"] },
+        "intent": { "test": { "run": "pika running", "ok": ["pika ok"], "fail": ["pika fail"] } }
+      }
+    }
+  },
+  "dialog": { "placement": "belowEditor", "position": "below" },
+  "zoom": 1.0,
+  "customBars": [
+    { "id": "cost", "label": "cost", "source": "costH5", "cap": 10, "cells": 6 },
+    { "id": "1h", "label": "1h", "source": "h5", "window": 60, "cap": 2000000, "cells": 6 }
+  ]
+}
+```
+
+The `demo.png` at the repo root is
+captured from exactly this shape
+(themed `accent` bars, the `cost` and
+`1h` custom bars, `position: "right"`).
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `feed.amount` | `30` | Clamped 0–100. Bare `/pet feed` and the Electron feed button use it; `/pet feed <n>` feeds `n` and persists it. Non-numeric: error, no write. |
+| `bars.glyphs.filled` / `.empty` | `"▓"` / `"░"` | Max 4 chars; control/C1/bidi chars stripped. |
+| `bars.cells.energy` / `.h5` / `.week` | `4` / `6` / `6` | Integers 1–32. Custom-bar `cells` fall back by source: `energy`→`energy`, `week`/`costWeek`→`week`, else `h5`. |
+| `bars.thresholds` | `[{ "pct": 70 }, { "pct": 90 }]` | `pct` 0–100, max 20. Fallback colours when a colour is unresolvable: below lowest `84`, lowest band `214`, middle bands `226`, highest `203` (single threshold → `214`). |
+| `bars.colors` | `{ energy/h5/week: "accent" }` | Keyed by bar `id`, then by custom-bar `source`. Value: theme-var name, hex, `okhsl(...)`, `"256:214"`/`"214"`, or a 256 number (0–255). A config colour beats the theme; truecolor when `COLORTERM`/`TERM` advertises it (else 256), `NO_COLOR` disables colour. |
+| `bars.theme` | `"live"` | `"live"` = current pi theme (`getTheme`/`ui.theme`, cached by name+mtime); any other string is a theme name. |
+| `messages.pets.<slug>` | `{}` (generic) | Slug = `asciiPetKey` (ASCII) or `imagePetSlug` (Petdex). Max 20 packs. |
+| `messages.pets.<slug>.mood` | generic `MESSAGES` | Keys: `hatch`, `idle`, `talking`, `thinking`, `working`, `happy`, `panic`, `sleep`, `guard`, `running`. Empty arrays fall through per mood. |
+| `messages.pets.<slug>.workingVoices` | generic voices | Working lines fall back to generic `WORKING_BASE` + the generic voice for the pet (`pikachu` fallback). |
+| `messages.pets.<slug>.time` | generic `TIME_LINES` | Buckets: `morning`, `afternoon`, `evening`, `latenight`, `weekend`. |
+| `messages.pets.<slug>.intent.<intent>` | generic `INTENT_*` | Intents: `test`, `commit`, `push`, `pull`, `merge`, `rebase`, `stash`, `checkout`, `build`, `lint`, `install`, `server`, `docker`, `network`, `search`, `pr`, `prmerge`, `review`, `dangerous`. `run` accepts a string or array; `ok`/`fail` are arrays. |
+| `dialog.placement` | `"belowEditor"` | Only `setWidget` values: `aboveEditor` or `belowEditor`. |
+| `dialog.position` | `"below"` | `above` / `below` stack the status lines over/under the pet; `left` / `right` place them beside the pet in one widget (native images fall back to `below`). `/pet dialog <pos>` sets both axes from one preset. |
+| `zoom` | `1.0` | Clamped 0.5–2.0, step 0.1. Effective size = preset (`small` 1×, `large` 2×) × zoom; large art iff preset × zoom ≥ 2. Electron window ignores it. `/pet zoom <n>` persists it. |
+| `customBars` | `[]` | Max 20. See below. |
+| `customBars[].id` / `.label` / `.source` | required | `source`: `energy`, `h5`, `week`, `costH5`, `costWeek` (unknown skips with a warning). `id` `energy`/`h5`/`week` replaces that built-in; others append in array order. First occurrence of an `id` wins. |
+| `customBars[].window` | 5h (300 min) / week (10080 min) | Minutes, max 43200 (30 days); ignored for `energy`. Overrides the window from local session logs. |
+| `customBars[].cap` | `/pet limit` caps (5h `10_000_000`, week `50_000_000`); `energy` `100`; cost `0` | Positive, max `1e12`. Cost bars show `$`; no cap → `pct` 0. |
+| `customBars[].cells` / `.glyphs` / `.thresholds` | as `bars.*` | Per-bar overrides, same bounds as `bars.*`. |
+| `customBars[].visible` | `true` | `false` hides the bar. |
+
+Bounds: messages ≤ 200 chars, ≤ 20
+per bucket; ids/labels ≤ 64 chars;
+`__proto__`/`constructor` keys are
+dropped. Meter rows hold three bars;
+overflow wraps to a second row, never
+drops.
+
 | pi mood | Petdex row | Description |
 | --- | --- | --- |
 | idle, sleep | Row 0 (idle) | Pet stands still or snoozes. |
