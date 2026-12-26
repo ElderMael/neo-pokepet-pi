@@ -112,3 +112,39 @@ test("should use ~/.pi/agent/neopokepetpi.json by default", async () => {
 	assert.equal(CONFIG_FILENAME, "neopokepetpi.json");
 	assert.equal(configPath(homeDir), join(homeDir, ".pi", "agent", "neopokepetpi.json"));
 });
+
+test("should not re-parse on unchanged mtime, invalidate on mtime change", async () => {
+	// given a unique config file with feed.amount 11
+	const dir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-cache-"));
+	const file = join(dir, "neopokepetpi.json");
+	writeFileSync(file, JSON.stringify({ feed: { amount: 11 } }));
+	const { loadConfig, clearConfigCache } = await import("../extensions/config.ts");
+	const { utimesSync } = await import("node:fs");
+	const mtime = new Date(2000, 0, 1);
+	utimesSync(file, mtime, mtime);
+	clearConfigCache(file);
+	assert.equal(loadConfig(file).feed.amount, 11);
+	// when rewriting same-length content and restoring the same mtime
+	writeFileSync(file, JSON.stringify({ feed: { amount: 22 } }));
+	utimesSync(file, mtime, mtime);
+	assert.equal(loadConfig(file).feed.amount, 11);
+	// when advancing the mtime by one second
+	utimesSync(file, new Date(mtime.getTime() + 1000), new Date(mtime.getTime() + 1000));
+	assert.equal(loadConfig(file).feed.amount, 22);
+	rmSync(dir, { recursive: true, force: true });
+});
+
+test("should apply updateConfig mutator and keep other fields", async () => {
+	// given a config with feed.amount 55 and a custom glyph
+	writeFileSync(configFile, JSON.stringify({ feed: { amount: 55 }, bars: { glyphs: { filled: "X", empty: "Y" } } }));
+	const { updateConfig } = await import("../extensions/config.ts");
+	// when mutating only bars.cells
+	const result = updateConfig((c) => {
+		c.bars.cells.energy = 9;
+	}, configFile);
+	// then the mutation persisted alongside untouched fields
+	assert.equal(result.bars.cells.energy, 9);
+	assert.equal(result.feed.amount, 55);
+	assert.equal(result.bars.glyphs.filled, "X");
+	assert.equal(JSON.parse(readFileSync(configFile, "utf8")).bars.cells.energy, 9);
+});

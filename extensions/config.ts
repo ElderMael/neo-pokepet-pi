@@ -6,7 +6,7 @@
  * S1 wires only `feed.amount`; later slices reuse this schema.
  */
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -221,13 +221,35 @@ export function resolveConfig(raw: unknown): PokepetConfig {
 	return config;
 }
 
+const configCache = new Map<string, { mtimeMs: number; size: number; ino: number; config: PokepetConfig }>();
+
+export function clearConfigCache(path?: string): void {
+	if (path) configCache.delete(path);
+	else configCache.clear();
+}
+
+/** mtime+size+ino keyed: unchanged files return a clone, no re-parse. */
 export function loadConfig(path = configPath()): PokepetConfig {
 	try {
-		if (!existsSync(path)) return defaultConfig();
-		return resolveConfig(JSON.parse(readFileSync(path, "utf8")) as unknown);
+		const stat = statSync(path);
+		const cached = configCache.get(path);
+		if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size && cached.ino === stat.ino)
+			return structuredClone(cached.config);
+		const parsed = resolveConfig(JSON.parse(readFileSync(path, "utf8")) as unknown);
+		configCache.set(path, { mtimeMs: stat.mtimeMs, size: stat.size, ino: stat.ino, config: parsed });
+		return structuredClone(parsed);
 	} catch {
+		configCache.delete(path);
 		return defaultConfig();
 	}
+}
+
+export function updateConfig(mutator: (config: PokepetConfig) => void, path = configPath()): PokepetConfig {
+	const config = loadConfig(path);
+	mutator(config);
+	const resolved = resolveConfig(config);
+	saveConfig(resolved, path);
+	return resolved;
 }
 
 export function saveConfig(config: PokepetConfig, path = configPath()): void {
@@ -246,12 +268,17 @@ export function saveConfig(config: PokepetConfig, path = configPath()): void {
 	}
 	writeFileSync(tmpFile, `${JSON.stringify(resolved, null, 2)}\n`);
 	renameSync(tmpFile, path);
+	try {
+		const stat = statSync(path);
+		configCache.set(path, { mtimeMs: stat.mtimeMs, size: stat.size, ino: stat.ino, config: structuredClone(resolved) });
+	} catch {
+		/* cache is best-effort */
+	}
 }
 
 export function setFeedAmount(amount: number, path = configPath()): PokepetConfig {
 	if (!Number.isFinite(amount)) return loadConfig(path); // no-op: no write
-	const config = loadConfig(path);
-	config.feed.amount = clampFeedAmount(amount);
-	saveConfig(config, path);
-	return config;
+	return updateConfig((config) => {
+		config.feed.amount = clampFeedAmount(amount);
+	}, path);
 }
