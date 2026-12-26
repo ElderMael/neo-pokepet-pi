@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { get as httpGet } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -122,6 +122,33 @@ test("should parse only strict digit ports and allow only local origins", async 
 	assert.equal(isAllowedOrigin(undefined, 4242), false);
 	assert.equal(isValidToken("abc", "abc"), true);
 	assert.equal(isValidToken("ab", "abc"), false);
+});
+
+test("should chown chrome-sandbox to root before chmod so the setuid bit survives", () => {
+	// given the ensureChromeSandboxSetuid source
+	const src = readFileSync(join(repoRoot, "extensions/electron-manager.ts"), "utf8");
+	// when locating the chown and chmod calls
+	const chownAt = src.indexOf('execFileSync("chown"');
+	const chmodAt = src.indexOf('execFileSync("chmod"');
+	// then chown runs first: on Linux chown clears the setuid bit, so
+	// chmod 4755 before chown would leave a non-setuid root helper
+	assert.ok(chownAt > 0 && chmodAt > 0);
+	assert.ok(chownAt < chmodAt);
+	// and a symlinked helper is rejected before any chmod/chown follows it
+	assert.match(src, /isSymbolicLink\(\)/);
+});
+
+test("should reject a symlinked chrome-sandbox helper as not setuid", async () => {
+	const { ensureChromeSandboxSetuid } = await import("../extensions/electron-manager.ts");
+	// given a chrome-sandbox symlink beside a binary path
+	const dir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-sandbox-"));
+	test.after(() => rmSync(dir, { recursive: true, force: true }));
+	writeFileSync(join(dir, "target"), "x");
+	symlinkSync(join(dir, "target"), join(dir, "chrome-sandbox"));
+	// when checking the helper
+	// then it is not setuid-root, even if chmod/chown would set it on the target
+	assert.equal(ensureChromeSandboxSetuid(join(dir, "electron")), false);
+	assert.equal(lstatSync(join(dir, "target")).mode & 0o4000, 0);
 });
 
 test("should report a missing chrome-sandbox helper as not setuid", async () => {

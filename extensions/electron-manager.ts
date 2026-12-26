@@ -1,6 +1,16 @@
 import { type ChildProcess, execFileSync, execSync, spawn } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, statSync, unlinkSync, writeSync } from "node:fs";
+import {
+	closeSync,
+	existsSync,
+	lstatSync,
+	openSync,
+	readdirSync,
+	readFileSync,
+	statSync,
+	unlinkSync,
+	writeSync,
+} from "node:fs";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -56,15 +66,23 @@ export function ensureChromeSandboxSetuid(binaryPath: string): boolean {
 	if (process.platform !== "linux") return true;
 	const helper = join(dirname(binaryPath), "chrome-sandbox");
 	if (!existsSync(helper)) return false;
+	// A symlink would let chmod/chown setuid an attacker-chosen target.
 	try {
-		execFileSync("chmod", ["4755", helper], { stdio: "ignore" });
+		if (lstatSync(helper).isSymbolicLink()) return false;
 	} catch {
-		/* best-effort */
+		return false;
 	}
+	// chown BEFORE chmod: on Linux chown clears the setuid bit, so
+	// chmod 4755 first would leave a non-setuid root-owned helper.
 	try {
 		execFileSync("chown", ["root:root", helper], { stdio: "ignore" });
 	} catch {
 		/* best-effort: non-root users cannot chown to root */
+	}
+	try {
+		execFileSync("chmod", ["4755", helper], { stdio: "ignore" });
+	} catch {
+		/* best-effort */
 	}
 	try {
 		const stat = statSync(helper);
