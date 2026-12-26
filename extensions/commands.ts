@@ -40,6 +40,36 @@ import { getPetPersonality, readEvents, saveState, state, tierOf } from "./state
 import { prepareTerminalSprite, resetTerminalSprite } from "./terminal-sprite.ts";
 import { fmtTokens, getUsageWindows, invalidateUsageCache, parseCap } from "./usage.ts";
 
+export const PET_COMMAND_HELP: { cmd: string; usage: string; description: string }[] = [
+	{ cmd: "style", usage: "/pet style ascii|image|terminal", description: "Switch rendering style" },
+	{ cmd: "setup", usage: "/pet setup | repair", description: "Install/repair the Electron companion runtime" },
+	{ cmd: "list", usage: "/pet list", description: "List installed pets for active style" },
+	{ cmd: "choose", usage: "/pet choose <id>", description: "Partner with an ASCII pet or installed Petdex pet" },
+	{ cmd: "gallery", usage: "/pet gallery [query]", description: "Search public Petdex gallery" },
+	{ cmd: "install", usage: "/pet install <slug>", description: "Download and choose a Petdex pet" },
+	{
+		cmd: "uninstall",
+		usage: "/pet uninstall | remove | delete <slug>",
+		description: "Uninstall and delete a Petdex pet from disk",
+	},
+	{ cmd: "nick", usage: "/pet nick <nickname>", description: "Set custom nickname" },
+	{ cmd: "feed", usage: "/pet feed", description: "Feed your pet to restore energy" },
+	{
+		cmd: "limit",
+		usage: "/pet limit | limits | usage [5h|week <n>]",
+		description: "Show/set rolling usage caps (e.g. 10m, 50m)",
+	},
+	{ cmd: "size", usage: "/pet size small|large", description: "Set pet size" },
+	{ cmd: "awake", usage: "/pet awake | caffeinate [reason]", description: "Keep system awake" },
+	{ cmd: "sleep", usage: "/pet sleep", description: "Allow system to sleep / put pet to sleep" },
+	{ cmd: "stats", usage: "/pet stats", description: "View productivity stats" },
+	{ cmd: "status", usage: "/pet status", description: "Show current server and companion status" },
+	{ cmd: "ps", usage: "/pet ps | processes [query]", description: "List names and PIDs of active processes" },
+	{ cmd: "kill", usage: "/pet kill [pid]", description: "Terminate Electron companion or a specific PID" },
+	{ cmd: "hide", usage: "/pet hide | show", description: "Hide or show the status widget" },
+	{ cmd: "help", usage: "/pet help", description: "Show this help list" },
+];
+
 export async function handlePetCommand(args: string, ctx: ExtensionContext): Promise<void> {
 	runtime.ctxRef = ctx;
 	const [cmd = "", ...rest] = args.trim().split(/\s+/).filter(Boolean);
@@ -48,28 +78,7 @@ export async function handlePetCommand(args: string, ctx: ExtensionContext): Pro
 	try {
 		switch (cmd) {
 			case "help": {
-				const helpLines = [
-					"Available commands:",
-					"  /pet style ascii|image|terminal - Switch rendering style",
-					"      ascii: TUI line-art | image: desktop window | terminal: sprite in-terminal",
-					"  /pet setup              - Install/repair the Electron companion runtime",
-					"  /pet list               - List installed pets for active style",
-					"  /pet choose <id>        - Partner with an ASCII pet or installed Petdex pet",
-					"  /pet gallery [query]    - Search public Petdex gallery",
-					"  /pet install <slug>     - Download and choose a Petdex pet",
-					"  /pet uninstall <slug>   - Uninstall and delete a Petdex pet from disk",
-					"  /pet nick <nickname>    - Set custom nickname",
-					"  /pet feed               - Feed your pet to restore energy",
-					"  /pet limit [5h|week <n>]- Show/set rolling usage caps (e.g. 10m, 50m)",
-					"  /pet awake [reason]     - Keep system awake",
-					"  /pet sleep              - Allow system to sleep / put pet to sleep",
-					"  /pet stats              - View productivity stats",
-					"  /pet status             - Show current server and companion status",
-					"  /pet ps | processes     - List names and PIDs of active processes",
-					"  /pet kill [pid]         - Terminate Electron companion or a specific PID",
-					"  /pet hide | show        - Hide or show the status widget",
-					"  /pet help               - Show this help list",
-				];
+				const helpLines = ["Available commands:", ...PET_COMMAND_HELP.map((h) => `  ${h.usage} - ${h.description}`)];
 				return ctx.ui.notify(helpLines.join("\n"), "info");
 			}
 

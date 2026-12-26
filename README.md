@@ -53,6 +53,10 @@ pi -e npm:@eldermael/neo-pokepet-pi
 /pet kill [pid]              kill Electron process or any system PID
 /pet hide | show             toggle the terminal status widget
 /pet help                    show all available commands
+/pet size small|large       set pet size
+/pet caffeinate [reason]    alias for /pet awake
+/pet remove | delete <slug> alias for /pet uninstall
+/pet limits | usage         alias for /pet limit
 ```
 
 `/pokemon` is no longer registered. Use `/pet style ascii` for the original
@@ -72,6 +76,13 @@ Install one directly from the Petdex gallery:
 ```text
 /pet gallery boba
 /pet install boba
+```
+
+CLI also supports `list`, `remove <slug>`, `--help` and `--version`:
+
+```bash
+npx @eldermael/neo-pokepet-pi list
+npx @eldermael/neo-pokepet-pi remove boba
 ```
 
 Or install any Petdex/Codex pet directly from your system command-line terminal:

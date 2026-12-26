@@ -52,13 +52,55 @@ function resolveContained(root, relativePath) {
 	return candidate.startsWith(prefix) ? candidate : null;
 }
 
+const USAGE = `Usage:
+  npx neo-pokepet-pi add <slug>     Download and install a Petdex pet
+  npx neo-pokepet-pi list          List installed pets
+  npx neo-pokepet-pi remove <slug> Uninstall and delete a Petdex pet
+  npx neo-pokepet-pi --help        Show this help
+  npx neo-pokepet-pi --version     Show version`;
+
 async function main() {
 	const args = process.argv.slice(2);
 	const command = args[0];
 	const slug = args[1];
 
+	if (command === "--help" || command === "-h" || command === undefined) {
+		console.log(USAGE);
+		process.exit(0);
+	}
+	if (command === "--version" || command === "-v") {
+		console.log(JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).version);
+		process.exit(0);
+	}
+	if (command === "list") {
+		if (!fs.existsSync(PETDEX_PETS_DIR)) {
+			console.log("No pets installed.");
+			process.exit(0);
+		}
+		const slugs = fs
+			.readdirSync(PETDEX_PETS_DIR, { withFileTypes: true })
+			.filter((e) => e.isDirectory() && isValidSlug(e.name))
+			.map((e) => e.name)
+			.sort();
+		console.log(slugs.length ? slugs.join("\n") : "No pets installed.");
+		process.exit(0);
+	}
+	if (command === "remove") {
+		if (!slug || !isValidSlug(slug)) {
+			console.error(USAGE);
+			process.exit(1);
+		}
+		const target = resolveContained(PETDEX_PETS_DIR, slug);
+		if (!target || !fs.existsSync(target)) {
+			console.error(`Pet "${slug}" is not installed.`);
+			process.exit(1);
+		}
+		fs.rmSync(target, { recursive: true, force: true });
+		console.log(`Removed "${slug}".`);
+		process.exit(0);
+	}
 	if (command !== "add" || !slug || !isValidSlug(slug)) {
-		console.error("Usage: npx neo-pokepet-pi add <slug>  (or npx neo-pets add <slug>)");
+		console.error(USAGE);
 		process.exit(1);
 	}
 
