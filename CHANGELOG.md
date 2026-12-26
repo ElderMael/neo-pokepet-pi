@@ -1,3 +1,10 @@
+## 0.2.9 - Performance review fixes (QA, security, architecture)
+
+- Fixed all QA, security and architecture review findings from
+  `cdf62ea..3f7534b` (#35-#49): content-hashed pet cache, contained
+  native frames, bounded chunked reads, quantised broadcast, TTL
+  manifest/sprite memos and lazy process scans.
+
 ## 0.2.8 - Review fixes (QA, security, architecture)
 
 - Fixed QA, security and architecture review findings: content-keyed pet
