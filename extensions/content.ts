@@ -284,32 +284,127 @@ export function fileCategory(path: string): keyof typeof FILE_REACT {
 	return "code";
 }
 
+/** Cheap `includes()` pre-check: a superset of the regex it guards. */
+function hasAny(x: string, needles: readonly string[]): boolean {
+	return needles.some((n) => x.includes(n));
+}
+
+/** Bounded result cache: re-lowering/re-scanning a repeated command is free. */
+const intentCache = new Map<string, Intent | undefined>();
+const INTENT_CACHE_MAX = 128;
+
+/** Detect a high-level intent from a lower-cased bash command string. */
+function detectIntentLower(x: string): Intent | undefined {
+	if (
+		hasAny(x, ["rm", "sudo", "drop", "mkfs", "/dev/sd", "()"]) &&
+		/\brm\s+-rf|sudo\b|drop\s+table|:\(\)\s*\{|\bmkfs\b|>\s*\/dev\/sd/.test(x)
+	)
+		return "dangerous";
+	if (x.includes("gh") && x.includes("pr")) {
+		if (/gh\s+pr\s+merge/.test(x)) return "prmerge";
+		if (/gh\s+pr\s+create/.test(x)) return "pr";
+		if (/gh\s+pr\s+(review|diff|view|checks|checkout)/.test(x)) return "review";
+	}
+	if (x.includes("git") && /git\s+request-pull/.test(x)) return "review";
+	if (
+		(hasAny(x, ["vitest", "jest", "pytest", "go test", "cargo test", "rspec", "phpunit"]) ||
+			(hasAny(x, ["npm", "yarn", "pnpm", "bun"]) && x.includes("test"))) &&
+		/\b(vitest|jest|pytest|go test|cargo test|rspec|phpunit)\b|(npm|yarn|pnpm|bun)\s+(run\s+)?test/.test(x)
+	)
+		return "test";
+	// First-token dispatch: an anchored match reads at most three tokens,
+	// so common `git` / package-manager commands never scan the whole string.
+	const head = /^\s*(\S+)(?:\s+(\S+))?(?:\s+(\S+))?/.exec(x);
+	const first = head?.[1];
+	const second = head?.[2];
+	const third = head?.[3];
+	if (first === "git" && second) {
+		switch (second) {
+			case "commit":
+				return "commit";
+			case "push":
+				return "push";
+			case "pull":
+			case "fetch":
+				return "pull";
+			case "merge":
+				return "merge";
+			case "rebase":
+				return "rebase";
+			case "stash":
+				return "stash";
+			case "checkout":
+			case "switch":
+				return "checkout";
+			case "request-pull":
+				return "review";
+		}
+	}
+	if ((first === "npm" || first === "yarn" || first === "pnpm" || first === "bun") && second) {
+		const sub = second === "run" ? third : second;
+		if (sub === "test") return "test";
+		if (sub === "build") return "build";
+		if (sub === "lint" || sub === "format") return "lint";
+		if (sub === "dev" || sub === "start" || sub === "serve") return "server";
+		if (sub === "install" || sub === "add" || sub === "i") return "install";
+	}
+	// Fallback scan for commands that do not start with the matched tool:
+	// each regex only runs when a cheap `includes()` pre-check passes.
+	if (x.includes("git") && x.includes("commit") && /git\s+commit/.test(x)) return "commit";
+	if (x.includes("git") && x.includes("push") && /git\s+push/.test(x)) return "push";
+	if (x.includes("git") && (x.includes("pull") || x.includes("fetch")) && /git\s+pull|git\s+fetch/.test(x))
+		return "pull";
+	if (x.includes("git") && x.includes("merge") && /git\s+merge/.test(x)) return "merge";
+	if (x.includes("git") && x.includes("rebase") && /git\s+rebase/.test(x)) return "rebase";
+	if (x.includes("git") && x.includes("stash") && /git\s+stash/.test(x)) return "stash";
+	if (x.includes("git") && (x.includes("checkout") || x.includes("switch")) && /git\s+(checkout|switch)/.test(x))
+		return "checkout";
+	if (
+		hasAny(x, ["docker", "docker-compose", "kubectl", "helm", "podman"]) &&
+		/\b(docker|docker-compose|kubectl|helm|podman)\b/.test(x)
+	)
+		return "docker";
+	if (
+		((hasAny(x, ["npm", "yarn", "pnpm", "bun"]) && hasAny(x, ["dev", "start", "serve"])) ||
+			hasAny(x, ["next", "vite", "nodemon", "uvicorn", "flask", "rails"])) &&
+		/(npm|yarn|pnpm|bun)\s+(run\s+)?(dev|start|serve)|next\s+dev|vite\b|nodemon|uvicorn|flask run|rails s/.test(x)
+	)
+		return "server";
+	if (
+		(hasAny(x, ["tsc", "webpack", "rollup", "esbuild", "make"]) ||
+			(hasAny(x, ["npm", "yarn", "pnpm", "bun"]) && x.includes("build"))) &&
+		/\b(tsc|webpack|rollup|esbuild|make)\b|(npm|yarn|pnpm|bun)\s+(run\s+)?build/.test(x)
+	)
+		return "build";
+	if (
+		(hasAny(x, ["biome", "eslint", "prettier", "ruff", "black", "gofmt", "clippy"]) ||
+			(hasAny(x, ["npm", "yarn", "pnpm", "bun"]) && hasAny(x, ["lint", "format"]))) &&
+		/\b(biome|eslint|prettier|ruff|black|gofmt|clippy)\b|(npm|yarn|pnpm|bun)\s+(run\s+)?(lint|format)/.test(x)
+	)
+		return "lint";
+	if (
+		((hasAny(x, ["npm", "yarn", "pnpm", "bun"]) &&
+			(hasAny(x, ["install", "add"]) || x.includes(" i ") || x.endsWith(" i"))) ||
+			hasAny(x, ["pip", "cargo", "go"])) &&
+		/(npm|yarn|pnpm|bun)\s+(install|add|i)\b|pip\s+install|cargo\s+add|go\s+get/.test(x)
+	)
+		return "install";
+	if (hasAny(x, ["curl", "wget", "http", "ping", "nc"]) && /\b(curl|wget|http|ping|nc)\b/.test(x)) return "network";
+	if (
+		hasAny(x, ["grep", "rg", "ag", "find", "fd", "ls", "cat", "less", "tail", "head"]) &&
+		/\b(grep|rg|ag|find|fd|ls|cat|less|tail|head)\b/.test(x)
+	)
+		return "search";
+	return undefined;
+}
+
 /** Detect a high-level intent from a bash command string. */
 export function detectIntent(cmd: string): Intent | undefined {
-	const x = cmd.toLowerCase();
-	if (/\brm\s+-rf|sudo\b|drop\s+table|:\(\)\s*\{|\bmkfs\b|>\s*\/dev\/sd/.test(x)) return "dangerous";
-	if (/gh\s+pr\s+merge/.test(x)) return "prmerge";
-	if (/gh\s+pr\s+create/.test(x)) return "pr";
-	if (/gh\s+pr\s+(review|diff|view|checks|checkout)|git\s+request-pull/.test(x)) return "review";
-	if (/\b(vitest|jest|pytest|go test|cargo test|rspec|phpunit)\b|(npm|yarn|pnpm|bun)\s+(run\s+)?test/.test(x))
-		return "test";
-	if (/git\s+commit/.test(x)) return "commit";
-	if (/git\s+push/.test(x)) return "push";
-	if (/git\s+pull|git\s+fetch/.test(x)) return "pull";
-	if (/git\s+merge/.test(x)) return "merge";
-	if (/git\s+rebase/.test(x)) return "rebase";
-	if (/git\s+stash/.test(x)) return "stash";
-	if (/git\s+(checkout|switch)/.test(x)) return "checkout";
-	if (/\b(docker|docker-compose|kubectl|helm|podman)\b/.test(x)) return "docker";
-	if (/(npm|yarn|pnpm|bun)\s+(run\s+)?(dev|start|serve)|next\s+dev|vite\b|nodemon|uvicorn|flask run|rails s/.test(x))
-		return "server";
-	if (/\b(tsc|webpack|rollup|esbuild|make)\b|(npm|yarn|pnpm|bun)\s+(run\s+)?build/.test(x)) return "build";
-	if (/\b(biome|eslint|prettier|ruff|black|gofmt|clippy)\b|(npm|yarn|pnpm|bun)\s+(run\s+)?(lint|format)/.test(x))
-		return "lint";
-	if (/(npm|yarn|pnpm|bun)\s+(install|add|i)\b|pip\s+install|cargo\s+add|go\s+get/.test(x)) return "install";
-	if (/\b(curl|wget|http|ping|nc)\b/.test(x)) return "network";
-	if (/\b(grep|rg|ag|find|fd|ls|cat|less|tail|head)\b/.test(x)) return "search";
-	return undefined;
+	if (intentCache.has(cmd)) return intentCache.get(cmd);
+	if (intentCache.size >= INTENT_CACHE_MAX) intentCache.clear();
+	const intent = detectIntentLower(cmd.toLowerCase());
+	intentCache.set(cmd, intent);
+	return intent;
 }
 
 /** Known MCP server name prefixes (pi exposes MCP tools as `<server>_<tool>`). */

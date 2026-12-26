@@ -252,3 +252,60 @@ test("should resolve the pet dir once and hash no file on a cache hit", () => {
 	assert.equal((fn.match(/resolvePetdexPetDir\(/g) ?? []).length, 1);
 	assert.equal((fn.match(/createHash|petCacheKey/g) ?? []).length, 0);
 });
+
+test("should pre-check detectIntent with includes and first-token dispatch", async () => {
+	// given: detectIntent source
+	const { detectIntent } = await import("../extensions/content.ts");
+	const src = readFileSync(join(repoRoot, "extensions/content.ts"), "utf8");
+	const fn = src.slice(
+		src.indexOf("function detectIntentLower"),
+		src.indexOf("/** Detect a high-level intent from a bash"),
+	);
+	// when: detecting intents
+	// then: every regex is behind an includes() pre-check, the head match reads
+	// at most three tokens, and the wrapper lowers the command exactly once
+	assert.match(fn, /hasAny\(x, \[.*\]\)/);
+	assert.match(fn, /x\.includes\("gh"\)/);
+	assert.match(fn, /const head = \/\^\\s\*\(\\S\+\)[^;]*\.exec\(x\);/);
+	assert.equal(
+		(src.slice(src.indexOf("export function detectIntent"), src.indexOf("/** Known MCP")).match(/toLowerCase/g) ?? [])
+			.length,
+		1,
+	);
+	// and first-token / non-first-token cases keep their original intents
+	assert.equal(detectIntent("git commit"), "commit");
+	assert.equal(detectIntent("GIT  COMMIT"), "commit");
+	assert.equal(detectIntent("echo hi; git push origin main"), "push");
+	assert.equal(detectIntent("npm run test"), "test");
+	assert.equal(detectIntent("npm run build"), "build");
+	assert.equal(detectIntent("npm i"), "install");
+	assert.equal(detectIntent("gh pr merge 1"), "prmerge");
+	assert.equal(detectIntent("gh pr create"), "pr");
+	assert.equal(detectIntent("rm -rf /tmp/x"), "dangerous");
+	assert.equal(detectIntent("docker ps"), "docker");
+	assert.equal(detectIntent("curl https://example.test"), "network");
+	assert.equal(detectIntent("grep foo bar"), "search");
+	assert.equal(detectIntent("echo hello"), undefined);
+});
+
+test("should cache detectIntent results by command", async () => {
+	// given: the detectIntent wrapper
+	const { detectIntent } = await import("../extensions/content.ts");
+	const src = readFileSync(join(repoRoot, "extensions/content.ts"), "utf8");
+	const wrapper = src.slice(src.indexOf("export function detectIntent"), src.indexOf("/** Known MCP"));
+	// when: detecting the same command twice
+	assert.equal(detectIntent("git commit -m x"), "commit");
+	// then: the second call hits the bounded intentCache
+	assert.match(wrapper, /intentCache\.has\(cmd\)/);
+	assert.match(wrapper, /intentCache\.set\(cmd, intent\)/);
+	assert.match(wrapper, /INTENT_CACHE_MAX/);
+});
+
+test("should return undefined for a long command with no intent marker", async () => {
+	// given: a long command with no intent marker
+	const { detectIntent } = await import("../extensions/content.ts");
+	const cmd = `echo ${"a ".repeat(5000)}`;
+	// when: detecting its intent
+	// then: it is undefined, found by pre-checks without scanning markers
+	assert.equal(detectIntent(cmd), undefined);
+});
