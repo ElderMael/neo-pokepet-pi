@@ -6,7 +6,7 @@
  * needs to change.
  */
 
-import type { PetMessagePack } from "./config.ts";
+import { MAX_MESSAGES_PER_BUCKET, type PetMessagePack } from "./config.ts";
 import type { Mood } from "./mons.ts";
 
 export const MESSAGES: Record<Mood, string[]> = {
@@ -41,7 +41,7 @@ const nonEmpty = (lines: string[] | undefined): lines is string[] => !!lines && 
 
 /** Mood lines for a pack, falling back per mood to the generic table. */
 export function moodLines(mood: Mood, pack?: PetMessagePack): string[] {
-	const lines = pack?.mood?.[mood];
+	const lines = pack?.mood && Object.hasOwn(pack.mood, mood) ? pack.mood[mood] : undefined;
 	return nonEmpty(lines) ? [...lines] : MESSAGES[mood];
 }
 
@@ -154,17 +154,19 @@ const WORKING_VOICES: Record<string, string[]> = {
 };
 
 const workingPoolCache = new Map<string, string[]>();
+const WORKING_POOL_CACHE_MAX = 128;
 function workingPool(monKey: string, phase: WorkingPhase, pack?: PetMessagePack): string[] {
-	// Memoised: the voice tables are static, so build each pool once.
-	// A pack override keys by its own lines; empty falls through.
-	const override = pack?.workingVoices;
-	const key = nonEmpty(override) ? `${monKey}\0${phase}\0${override.join("\0")}` : `${monKey}\0${phase}`;
+	// Memoised by slug + phase + bounded pack voices; empty falls through.
+	// Bounded cache: evict the oldest entry at the cap.
+	const bounded = nonEmpty(pack?.workingVoices) ? pack.workingVoices.slice(0, MAX_MESSAGES_PER_BUCKET) : undefined;
+	const key = JSON.stringify([monKey, phase, bounded ?? null]);
 	const cached = workingPoolCache.get(key);
 	if (cached) return cached;
 	const pool = [
 		...(WORKING_BASE[phase] ?? WORKING_BASE.working),
-		...(nonEmpty(override) ? override : (WORKING_VOICES[monKey] ?? WORKING_VOICES.pikachu)),
+		...(bounded ?? (Object.hasOwn(WORKING_VOICES, monKey) ? WORKING_VOICES[monKey] : WORKING_VOICES.pikachu)),
 	];
+	if (workingPoolCache.size >= WORKING_POOL_CACHE_MAX) workingPoolCache.delete(workingPoolCache.keys().next().value!);
 	workingPoolCache.set(key, pool);
 	return pool;
 }
@@ -186,7 +188,7 @@ export const TIME_LINES: Record<string, string[]> = {
 
 /** Time-bucket lines for a pack, falling back to the generic table. */
 export function timeLines(bucket: string, pack?: PetMessagePack): string[] {
-	const lines = pack?.time?.[bucket];
+	const lines = pack?.time && Object.hasOwn(pack.time, bucket) ? pack.time[bucket] : undefined;
 	return nonEmpty(lines) ? [...lines] : (TIME_LINES[bucket] ?? []);
 }
 
@@ -304,19 +306,22 @@ export const INTENT_FAIL: Record<Intent, string[]> = {
 
 /** Intent `run` line for a pack, falling back to the generic table. */
 export function intentRun(intent: Intent, pack?: PetMessagePack): string {
-	const lines = pack?.intent?.[intent]?.run;
+	const bucket = pack?.intent && Object.hasOwn(pack.intent, intent) ? pack.intent[intent] : undefined;
+	const lines = bucket && Object.hasOwn(bucket, "run") ? bucket.run : undefined;
 	return nonEmpty(lines) ? lines[0]! : INTENT_RUN[intent];
 }
 
 /** Intent `ok` lines for a pack, falling back to the generic table. */
 export function intentOk(intent: Intent, pack?: PetMessagePack): string[] {
-	const lines = pack?.intent?.[intent]?.ok;
+	const bucket = pack?.intent && Object.hasOwn(pack.intent, intent) ? pack.intent[intent] : undefined;
+	const lines = bucket && Object.hasOwn(bucket, "ok") ? bucket.ok : undefined;
 	return nonEmpty(lines) ? [...lines] : INTENT_OK[intent];
 }
 
 /** Intent `fail` lines for a pack, falling back to the generic table. */
 export function intentFail(intent: Intent, pack?: PetMessagePack): string[] {
-	const lines = pack?.intent?.[intent]?.fail;
+	const bucket = pack?.intent && Object.hasOwn(pack.intent, intent) ? pack.intent[intent] : undefined;
+	const lines = bucket && Object.hasOwn(bucket, "fail") ? bucket.fail : undefined;
 	return nonEmpty(lines) ? [...lines] : INTENT_FAIL[intent];
 }
 

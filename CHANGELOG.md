@@ -38,6 +38,14 @@
 
 # Changelog
 
+## 0.2.16 - S3 fixes: pack security bounds
+
+- `boundedString` strips control chars; pack lookups use
+  `Object.create(null)`/`hasOwn` and drop `__proto__`/
+  `constructor` keys; packs filter before capping;
+  inner keys are bounded and `workingPool` caches by
+  slug + bounded pack voices.
+
 ## 0.2.15 - S3 fixes: wire intent lines
 
 - `index.ts` intent `run`/`ok`/`fail` lines now go through

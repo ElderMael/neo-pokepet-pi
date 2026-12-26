@@ -123,8 +123,20 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const isFiniteNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isPositiveInt = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0;
 const isBoundedCells = (v: unknown): v is number => isPositiveInt(v) && v <= MAX_CELLS;
-const boundedString = (v: unknown, max: number): v is string =>
-	typeof v === "string" && v.length > 0 && v.length <= max;
+/** Strip control chars, then bound: cleaned string or undefined. */
+const boundedString = (v: unknown, max: number): string | undefined => {
+	if (typeof v !== "string") return undefined;
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: control chars are the target
+	const clean = v.replace(/[\u0000-\u001f\u007f]/g, "");
+	return clean.length > 0 && clean.length <= max ? clean : undefined;
+};
+/** Prototype-safe key: non-empty, bounded, not `__proto__`/`constructor`. */
+const isSafeKey = (key: string): boolean =>
+	key !== "__proto__" &&
+	key !== "constructor" &&
+	key !== "prototype" &&
+	key.length > 0 &&
+	key.length <= MAX_LABEL_LENGTH;
 /** Glyph with control chars stripped; undefined when empty/overlong after stripping. */
 const cleanGlyph = (v: unknown): string | undefined => {
 	if (typeof v !== "string") return undefined;
@@ -132,34 +144,46 @@ const cleanGlyph = (v: unknown): string | undefined => {
 	const clean = v.replace(/[\u0000-\u001f\u007f]/g, "");
 	return clean.length > 0 && clean.length <= MAX_GLYPH_LENGTH ? clean : undefined;
 };
-const stringArray = (v: unknown): string[] | undefined =>
-	Array.isArray(v) && v.length <= MAX_MESSAGES_PER_BUCKET && v.every((item) => boundedString(item, MAX_MESSAGE_LENGTH))
-		? [...(v as string[])]
-		: undefined;
+const stringArray = (v: unknown): string[] | undefined => {
+	if (!Array.isArray(v) || v.length > MAX_MESSAGES_PER_BUCKET) return undefined;
+	const cleaned = v.map((item) => boundedString(item, MAX_MESSAGE_LENGTH));
+	return cleaned.every((item): item is string => item !== undefined) ? cleaned : undefined;
+};
 
 function stringRecordOfArrays(v: unknown): Record<string, string[]> | undefined {
 	if (!isRecord(v)) return undefined;
-	const out: Record<string, string[]> = {};
+	const out: Record<string, string[]> = Object.create(null);
+	const valid: [string, string[]][] = [];
 	for (const [key, value] of Object.entries(v)) {
+		if (!isSafeKey(key)) continue;
 		const arr = stringArray(value);
-		if (arr) out[key] = arr;
+		if (arr) valid.push([key, arr]);
 	}
+	for (const [key, arr] of valid.slice(0, MAX_MESSAGES_PER_BUCKET)) out[key] = arr;
 	return out;
 }
 
 function resolveIntentBucket(raw: unknown): Record<string, string[]> | undefined {
 	if (!isRecord(raw)) return undefined;
-	const out: Record<string, string[]> = {};
+	const out: Record<string, string[]> = Object.create(null);
+	const valid: [string, string[]][] = [];
 	for (const [key, value] of Object.entries(raw)) {
+		if (!isSafeKey(key)) continue;
 		// `run` is a single line in the generic table, so a bare
 		// string is accepted alongside an array of lines.
-		if (key === "run" && boundedString(value, MAX_MESSAGE_LENGTH)) {
-			out[key] = [value];
+		if (key === "run") {
+			const clean = boundedString(value, MAX_MESSAGE_LENGTH);
+			if (clean) valid.push([key, [clean]]);
+			else {
+				const arr = stringArray(value);
+				if (arr) valid.push([key, arr]);
+			}
 			continue;
 		}
 		const arr = stringArray(value);
-		if (arr) out[key] = arr;
+		if (arr) valid.push([key, arr]);
 	}
+	for (const [key, arr] of valid.slice(0, MAX_MESSAGES_PER_BUCKET)) out[key] = arr;
 	return out;
 }
 
@@ -173,33 +197,33 @@ function resolveMessagePack(raw: unknown): PetMessagePack {
 	const time = stringRecordOfArrays(raw.time);
 	if (time) pack.time = time;
 	if (isRecord(raw.intent)) {
-		const intent: Record<string, Record<string, string[]>> = {};
+		const intent: Record<string, Record<string, string[]>> = Object.create(null);
+		const valid: [string, Record<string, string[]>][] = [];
 		for (const [key, value] of Object.entries(raw.intent)) {
+			if (!isSafeKey(key)) continue;
 			const bucket = resolveIntentBucket(value);
-			if (bucket) intent[key] = bucket;
+			if (bucket) valid.push([key, bucket]);
 		}
+		for (const [key, bucket] of valid.slice(0, MAX_MESSAGES_PER_BUCKET)) intent[key] = bucket;
 		pack.intent = intent;
 	}
 	return pack;
 }
 
 function resolveCustomBar(raw: unknown): CustomBarConfig | undefined {
-	if (
-		!isRecord(raw) ||
-		!boundedString(raw.id, MAX_LABEL_LENGTH) ||
-		!boundedString(raw.label, MAX_LABEL_LENGTH) ||
-		!boundedString(raw.source, MAX_LABEL_LENGTH)
-	)
-		return undefined;
-	const bar: CustomBarConfig = { id: raw.id, label: raw.label, source: raw.source };
+	if (!isRecord(raw)) return undefined;
+	const id = boundedString(raw.id, MAX_LABEL_LENGTH);
+	const label = boundedString(raw.label, MAX_LABEL_LENGTH);
+	const source = boundedString(raw.source, MAX_LABEL_LENGTH);
+	if (!id || !label || !source) return undefined;
+	const bar: CustomBarConfig = { id, label, source };
 	if (isFiniteNumber(raw.cap) && raw.cap > 0) bar.cap = raw.cap;
 	if (isBoundedCells(raw.cells)) bar.cells = raw.cells;
-	if (
-		isRecord(raw.glyphs) &&
-		boundedString(raw.glyphs.filled, MAX_GLYPH_LENGTH) &&
-		boundedString(raw.glyphs.empty, MAX_GLYPH_LENGTH)
-	)
-		bar.glyphs = { filled: raw.glyphs.filled, empty: raw.glyphs.empty };
+	if (isRecord(raw.glyphs)) {
+		const filled = boundedString(raw.glyphs.filled, MAX_GLYPH_LENGTH);
+		const empty = boundedString(raw.glyphs.empty, MAX_GLYPH_LENGTH);
+		if (filled && empty) bar.glyphs = { filled, empty };
+	}
 	if (Array.isArray(raw.thresholds)) {
 		const thresholds = raw.thresholds
 			.slice(0, MAX_MESSAGES_PER_BUCKET)
@@ -236,22 +260,22 @@ export function resolveConfig(raw: unknown): PokepetConfig {
 		}
 		if (isRecord(raw.bars.colors)) {
 			for (const [key, value] of Object.entries(raw.bars.colors)) {
-				if (key.length > MAX_LABEL_LENGTH) continue;
-				if (
-					boundedString(value, MAX_LABEL_LENGTH) ||
-					(isFiniteNumber(value) && Number.isInteger(value) && value >= 0 && value <= 255)
-				)
+				if (!isSafeKey(key)) continue;
+				const clean = boundedString(value, MAX_LABEL_LENGTH);
+				if (clean) config.bars.colors[key] = clean;
+				else if (isFiniteNumber(value) && Number.isInteger(value) && value >= 0 && value <= 255)
 					config.bars.colors[key] = value;
 			}
 		}
-		if (boundedString(raw.bars.theme, MAX_LABEL_LENGTH)) config.bars.theme = raw.bars.theme;
+		const theme = boundedString(raw.bars.theme, MAX_LABEL_LENGTH);
+		if (theme) config.bars.theme = theme;
 	}
 
 	if (isRecord(raw.messages) && isRecord(raw.messages.pets)) {
-		for (const [slug, pack] of Object.entries(raw.messages.pets).slice(0, MAX_MESSAGE_PACKS)) {
-			if (!slug || slug.length > MAX_LABEL_LENGTH) continue;
-			config.messages.pets[slug] = resolveMessagePack(pack);
-		}
+		const pets: Record<string, PetMessagePack> = Object.create(null);
+		const valid = Object.entries(raw.messages.pets).filter(([slug]) => isSafeKey(slug));
+		for (const [slug, pack] of valid.slice(0, MAX_MESSAGE_PACKS)) pets[slug] = resolveMessagePack(pack);
+		config.messages.pets = pets;
 	}
 
 	if (isRecord(raw.dialog)) {

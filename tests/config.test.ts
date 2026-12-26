@@ -216,7 +216,7 @@ test("should bound cells, glyphs, messages and zoom step in resolveConfig", asyn
 	assert.equal(config.bars.cells.h5, 6);
 	assert.equal(config.bars.glyphs.filled, "▓");
 	assert.equal(config.bars.glyphs.empty, "░");
-	assert.deepEqual(config.messages.pets.pikachu?.mood, {});
+	assert.deepEqual(Object.keys(config.messages.pets.pikachu?.mood ?? {}), []);
 	assert.deepEqual(config.messages.pets.pikachu?.workingVoices, ["ok"]);
 	assert.equal(config.dialog.placement, "belowEditor");
 	assert.equal(config.dialog.position, "left");

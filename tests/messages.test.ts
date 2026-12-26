@@ -215,6 +215,79 @@ test("should use generic intent lines end-to-end for an unknown slug", async () 
 	assert.deepEqual(pc.intentFailLines("test"), content.INTENT_FAIL.test);
 });
 
+test("should strip control chars end-to-end from pack lines", async () => {
+	// given a pack with control chars in mood, voices and intent lines
+	writePack({
+		pikachu: {
+			mood: { happy: ["pi\u0001ka\u007f happy"] },
+			workingVoices: ["vo\u0002ice"],
+			intent: { test: { run: "ru\u0001n", ok: ["o\u0007k"] } },
+		},
+	});
+	const { config, content, pc, state } = await load();
+	config.clearConfigCache();
+	state.style = "ascii";
+	state.asciiPetKey = "pikachu";
+	// when resolving through the file-backed pack
+	// then control chars are stripped from every line
+	assert.deepEqual(content.moodLines("happy", config.loadConfig().messages.pets.pikachu), ["pika happy"]);
+	assert.equal(pc.intentRunLine("test"), "run");
+	assert.deepEqual(pc.intentOkLines("test"), ["ok"]);
+});
+
+test("should drop prototype keys and keep a null-prototype pack table", async () => {
+	// given __proto__ and constructor packs alongside pikachu
+	const { config, pc, state } = await load();
+	const resolved = config.resolveConfig({
+		messages: {
+			pets: JSON.parse(
+				'{"__proto__":{"mood":{"idle":["polluted"]}},"constructor":{"mood":{"idle":["ctor"]}},"pikachu":{}}',
+			),
+		},
+	});
+	// when resolving and looking up the prototype slugs
+	state.style = "ascii";
+	state.asciiPetKey = "__proto__";
+	// then only pikachu survives and prototype lookups stay generic
+	assert.deepEqual(Object.keys(resolved.messages.pets), ["pikachu"]);
+	assert.equal(Object.getPrototypeOf(resolved.messages.pets), null);
+	assert.equal(({} as Record<string, unknown>).polluted, undefined);
+	assert.equal(pc.intentRunLine("test"), (await import("../extensions/content.ts")).INTENT_RUN.test);
+});
+
+test("should filter invalid packs before capping and bound inner keys", async () => {
+	// given 21 overlong slugs then a valid pack, and overlong inner keys
+	const { config } = await load();
+	const pets: Record<string, unknown> = {};
+	for (let i = 0; i < 21; i++) pets[`x${i}`.padEnd(65, "x")] = {};
+	pets.pikachu = {
+		mood: { ["k".repeat(65)]: ["bad"], idle: ["good"] },
+		intent: { ["i".repeat(65)]: { ok: ["bad"] }, test: { ok: ["ok"] } },
+	};
+	const resolved = config.resolveConfig({ messages: { pets } });
+	// when resolving
+	// then the valid pack and inner keys survive the cap
+	assert.deepEqual(Object.keys(resolved.messages.pets), ["pikachu"]);
+	assert.deepEqual(resolved.messages.pets.pikachu?.mood?.idle, ["good"]);
+	assert.equal(Object.keys(resolved.messages.pets.pikachu?.mood ?? {}).length, 1);
+	assert.deepEqual(Object.keys(resolved.messages.pets.pikachu?.intent ?? {}), ["test"]);
+});
+
+test("should bound workingPool voices by pack and slug", async () => {
+	// given a pack with 25 voices
+	const { content } = await load();
+	const voices = Array.from({ length: 25 }, (_, i) => `voice-${i}`);
+	// when picking working lines repeatedly
+	const seen = new Set(
+		Array.from({ length: 100 }, () =>
+			content.workingMessage("pikachu", "working", undefined, { workingVoices: voices }),
+		),
+	);
+	// then only the first 20 voices appear
+	assert.ok(!seen.has("voice-20"));
+	assert.ok(!seen.has("voice-24"));
+});
+
 test("should fall through empty intent arrays end-to-end for the active slug", async () => {
 	// given a pikachu pack with empty intent arrays
 	writePack({ pikachu: { intent: { test: { run: [], ok: [], fail: [] } } } });
