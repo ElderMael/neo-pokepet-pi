@@ -14,6 +14,12 @@
   renderer and deleted the dead `/state` endpoint.
 - Bumped `electron` to `>=42.11.16` and `sharp` to `>=0.35.5`
   (regenerated lockfile; `npm audit` is clean for both).
+- Review fixes: `chown` before `chmod 4755` so the setuid bit
+  survives, byte-length token comparison, per-restart token
+  rotation, origin checks on `/events` and `/spritesheet`,
+  header-only `/action/feed` token, complete SSE schema,
+  navigation pinned to `index.html`, and `object-src`/`base-uri`
+  `none` in the CSP.
 
 ## Unreleased - Security inputs (#1, #4, #5)
 

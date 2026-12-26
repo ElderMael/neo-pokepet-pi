@@ -1,5 +1,6 @@
 const { app, BrowserWindow, screen, ipcMain } = require("electron");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 
 const isLinux = process.platform === "linux";
 const isMac = process.platform === "darwin";
@@ -130,10 +131,15 @@ function createWindow() {
 		},
 	});
 
-	// Only local file content may navigate or open new windows.
+	// Only this index.html may navigate (top or subframe) or open new windows.
+	const indexFileUrl = pathToFileURL(path.join(__dirname, "index.html")).href;
+	const onlyIndex = (event, url) => {
+		if (url !== indexFileUrl) event.preventDefault();
+	};
 	mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-	mainWindow.webContents.on("will-navigate", (event, url) => {
-		if (!url.startsWith("file://")) event.preventDefault();
+	mainWindow.webContents.on("will-navigate", onlyIndex);
+	mainWindow.webContents.on("will-frame-navigate", (event, _frame, _isMainFrame, url) => {
+		if (url !== indexFileUrl) event.preventDefault();
 	});
 	mainWindow.webContents.on("will-attach-webview", (event) => event.preventDefault());
 

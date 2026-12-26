@@ -256,6 +256,29 @@ test("should pin electron >= 42.11.16 and sharp >= 0.35.5 in the lockfile", () =
 	assert.ok(gte(lock.packages["node_modules/sharp"].version, "0.35.5"));
 });
 
+test("should validate every serialized SSE field and navigate only to index.html", () => {
+	const renderer = readFileSync(join(repoRoot, "extensions/electron/renderer.js"), "utf8");
+	const main = readFileSync(join(repoRoot, "extensions/electron/main.cjs"), "utf8");
+	const html = readFileSync(join(repoRoot, "extensions/electron/index.html"), "utf8");
+	// given the validateSseState function
+	const validate = renderer.slice(
+		renderer.indexOf("function validateSseState"),
+		renderer.indexOf("const petContainer"),
+	);
+	// when inspecting it
+	// then every field getSerializedState emits is type-checked
+	for (const field of ["description", "frameIdx", "lastIntent"]) {
+		assert.match(validate, new RegExp(`data\\.${field}`), field);
+	}
+	// and navigation is pinned to this index.html, in top and subframes
+	assert.match(main, /will-frame-navigate/);
+	assert.match(main, /pathToFileURL/);
+	assert.doesNotMatch(main, /url\.startsWith\("file:\/\/"\)/);
+	// and the CSP forbids plugins and base hijack
+	assert.match(html, /object-src 'none'/);
+	assert.match(html, /base-uri 'none'/);
+});
+
 test("should sandbox, guard navigation and validate SSE in the Electron shell", () => {
 	const main = readFileSync(join(repoRoot, "extensions/electron/main.cjs"), "utf8");
 	const html = readFileSync(join(repoRoot, "extensions/electron/index.html"), "utf8");
