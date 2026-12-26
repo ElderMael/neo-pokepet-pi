@@ -23,6 +23,9 @@ const SESSIONS_DIR = process.env.PI_POKEPET_SESSIONS_DIR || join(homedir(), ".pi
 const FIVE_HOURS_MS = 5 * 3600 * 1000;
 const WEEK_MS = 7 * 86_400 * 1000;
 const CACHE_TTL_MS = 60_000;
+const MAX_FILE_CACHE = 5000;
+const MAX_SESSION_FILES = 5000;
+const MAX_WALK_DEPTH = 4;
 
 export interface UsageWindow {
 	tokens: number;
@@ -49,9 +52,10 @@ interface LogEntry {
 
 let cache: { at: number; data: UsageWindows } | null = null;
 
-function listSessionFiles(): string[] {
+export function listSessionFiles(): string[] {
 	const out: string[] = [];
-	const walk = (dir: string): void => {
+	const walk = (dir: string, depth: number): void => {
+		if (depth > MAX_WALK_DEPTH || out.length >= MAX_SESSION_FILES) return;
 		let entries: Dirent[];
 		try {
 			entries = readdirSync(dir, { withFileTypes: true });
@@ -59,12 +63,13 @@ function listSessionFiles(): string[] {
 			return;
 		}
 		for (const entry of entries) {
+			if (out.length >= MAX_SESSION_FILES) return;
 			const full = join(dir, entry.name);
-			if (entry.isDirectory()) walk(full);
+			if (entry.isDirectory()) walk(full, depth + 1);
 			else if (entry.isFile() && entry.name.endsWith(".jsonl")) out.push(full);
 		}
 	};
-	walk(SESSIONS_DIR);
+	walk(SESSIONS_DIR, 0);
 	return out;
 }
 
@@ -104,10 +109,16 @@ function* readLinesChunked(file: string): Generator<string> {
 	}
 }
 
-function parseFile(file: string): ParsedEntry[] {
+export function parseFile(file: string, now: number): ParsedEntry[] {
 	const stat = statSync(file);
 	const hit = fileCache.get(file);
-	if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) return hit.entries;
+	if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) {
+		// Refresh LRU position so recently used files survive eviction.
+		fileCache.delete(file);
+		fileCache.set(file, hit);
+		return hit.entries;
+	}
+	const cutoff = now - WEEK_MS;
 	const entries: ParsedEntry[] = [];
 	for (const line of readLinesChunked(file)) {
 		if (!line.includes('"usage"')) continue;
@@ -117,11 +128,11 @@ function parseFile(file: string): ParsedEntry[] {
 			const u = msg.usage ?? entry.usage;
 			if (!u) continue;
 			const t = Date.parse(entry.timestamp ?? entry.message?.timestamp ?? "");
-			if (Number.isNaN(t)) continue;
+			if (Number.isNaN(t) || t < cutoff) continue;
 			entries.push({ t, tokens: tokensOf(u), cost: typeof u.cost?.total === "number" ? u.cost.total : 0 });
 		} catch {}
 	}
-	if (fileCache.size >= 200) fileCache.delete(fileCache.keys().next().value!);
+	while (fileCache.size >= MAX_FILE_CACHE) fileCache.delete(fileCache.keys().next().value!);
 	fileCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, entries });
 	return entries;
 }
@@ -133,7 +144,7 @@ function computeUsage(now: number): UsageWindows {
 	for (const file of listSessionFiles()) {
 		let entries: ParsedEntry[];
 		try {
-			entries = parseFile(file);
+			entries = parseFile(file, now);
 		} catch {
 			entries = [];
 		}
