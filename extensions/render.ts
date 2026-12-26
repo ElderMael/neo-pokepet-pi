@@ -159,7 +159,14 @@ export function render(): void {
 				state.lastIntent,
 			);
 			if (frame) {
-				const signature = ["native", state.imagePetSlug, frame.filename, dialog.position, ...extras].join("\n");
+				const signature = [
+					"native",
+					dialog.placement,
+					dialog.position,
+					state.imagePetSlug,
+					frame.filename,
+					...extras,
+				].join("\n");
 				if (signature === runtime.lastRendered) return;
 				runtime.lastRendered = signature;
 				lastCheapSignature = "";
@@ -183,7 +190,7 @@ export function render(): void {
 		} else if (terminalSprite.ansiPet) {
 			const frameLines = getRenderedPetFrame(terminalSprite.ansiPet, state.mood, state.frameIdx, state.lastIntent);
 			const lines = orderPetLines(frameLines, extras, dialog.position);
-			const signature = ["text:sprite", ...lines].join("\n");
+			const signature = ["text:sprite", dialog.placement, dialog.position, ...lines].join("\n");
 			if (signature === runtime.lastRendered) return;
 			runtime.lastRendered = signature;
 			lastCheapSignature = "";

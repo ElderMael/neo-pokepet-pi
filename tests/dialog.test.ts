@@ -177,3 +177,133 @@ test("should stack status before the image only for native above", async () => {
 	assert.ok(below.indexOf("STATUS") > below.indexOf("\x1b_G"), "below stacks status after");
 	assert.ok(left.indexOf("STATUS") > left.indexOf("\x1b_G"), "native left falls back to below");
 });
+
+test("should re-render native and sprite when only placement changes, and distinguish left from right", async () => {
+	// given a terminal sprite with both native and ANSI frames, captured setWidget calls
+	const { render } = await import("../extensions/render.ts");
+	const { runtime, widgetColumns } = await import("../extensions/runtime.ts");
+	const { state } = await import("../extensions/state.ts");
+	const { terminalSprite } = await import("../extensions/terminal-sprite.ts");
+	const { setNativeImageCapabilitiesForTests } = await import("../extensions/petdex-widget.ts");
+	const { saveConfig, loadConfig } = await import("../extensions/config.ts");
+	const sharp = (await import("sharp")).default;
+	setNativeImageCapabilitiesForTests({ images: "kitty", trueColor: true, hyperlinks: true });
+	const png = await sharp({
+		create: { width: 9, height: 9, channels: 4, background: { r: 255, g: 255, b: 0, alpha: 1 } },
+	})
+		.png()
+		.toBuffer();
+	const frame = { base64: png.toString("base64"), filename: "idle-0.png", width: 9, height: 9 };
+	state.style = "terminal";
+	state.visible = true;
+	state.message = "hi dialog";
+	state.mood = "idle";
+	state.frameIdx = 0;
+	state.imagePetSlug = "test-pet";
+	state.size = "small";
+	terminalSprite.petKey = { slug: "test-pet", size: "small", cols: widgetColumns(), fingerprint: "" };
+	terminalSprite.nativePet = { frames: { idle: [frame] } } as never;
+	terminalSprite.ansiPet = { frames: { idle: [["ART"]] } } as never;
+	const captured: { opts?: { placement?: string }; lines: string[] }[] = [];
+	// biome-ignore lint/suspicious/noExplicitAny: capture setWidget factory
+	(runtime as any).ctxRef = {
+		// biome-ignore lint/style/useNamingConvention: ExtensionContext shape
+		hasUI: true,
+		ui: {
+			setWidget: (_key: string, factory: () => { render: (w: number) => string[] }, opts?: { placement?: string }) => {
+				captured.push({ opts, lines: factory().render(80) });
+			},
+		},
+	};
+	const setDialogConfig = (placement: string, position: string) => {
+		const config = loadConfig(configFile);
+		config.dialog = { placement, position } as never;
+		saveConfig(config, configFile);
+	};
+	// when rendering native, then only changing placement, then left, then right
+	setDialogConfig("belowEditor", "below");
+	runtime.lastRendered = "";
+	captured.length = 0;
+	render();
+	const nativeFirst = captured.length;
+	render();
+	// then a repeat with no change is a no-op, but a placement-only change re-renders
+	assert.equal(captured.length, nativeFirst, "native repeat is cached");
+	setDialogConfig("aboveEditor", "below");
+	render();
+	assert.equal(captured.length, nativeFirst + 1, "native placement-only change re-renders");
+	assert.equal(captured.at(-1)?.opts?.placement, "aboveEditor");
+	terminalSprite.nativePet = undefined;
+	setDialogConfig("belowEditor", "left");
+	captured.length = 0;
+	runtime.lastRendered = "";
+	render();
+	const leftLines = captured.at(-1)?.lines ?? [];
+	setDialogConfig("belowEditor", "right");
+	render();
+	const rightLines = captured.at(-1)?.lines ?? [];
+	// then sprite left puts status before art and right puts art before status
+	assert.ok(leftLines[0]?.indexOf("hi dialog") < leftLines[0]?.indexOf("ART"), "sprite left: status first");
+	assert.ok(rightLines[0]?.indexOf("ART") < rightLines[0]?.indexOf("hi dialog"), "sprite right: art first");
+	terminalSprite.ansiPet = undefined;
+	terminalSprite.petKey = undefined;
+	state.style = "ascii";
+});
+
+test("should set left and right via handlePetCommand and persist both axes", async () => {
+	// given a terminal sprite, captured setWidget calls and notifications
+	const { handlePetCommand } = await import("../extensions/commands.ts");
+	const { widgetColumns } = await import("../extensions/runtime.ts");
+	const { state } = await import("../extensions/state.ts");
+	const { terminalSprite } = await import("../extensions/terminal-sprite.ts");
+	state.style = "terminal";
+	state.visible = true;
+	state.message = "hi handler";
+	state.mood = "idle";
+	state.frameIdx = 0;
+	state.imagePetSlug = "test-pet";
+	state.size = "small";
+	terminalSprite.petKey = { slug: "test-pet", size: "small", cols: widgetColumns(), fingerprint: "" };
+	terminalSprite.ansiPet = { frames: { idle: [["ART"]] } } as never;
+	terminalSprite.nativePet = undefined;
+	const captured: { opts?: { placement?: string }; lines: string[] }[] = [];
+	const notified: { msg: string; level: string }[] = [];
+	const ctx = {
+		// biome-ignore lint/style/useNamingConvention: ExtensionContext shape
+		hasUI: true,
+		ui: {
+			notify: (msg: string, level: string) => notified.push({ msg, level }),
+			setWidget: (_key: string, factory: () => { render: (w: number) => string[] }, opts?: { placement?: string }) => {
+				captured.push({ opts, lines: factory().render(80) });
+			},
+		},
+	} as never;
+	// when handling /pet dialog left, then /pet dialog right
+	await handlePetCommand("dialog left", ctx);
+	const leftSaved = JSON.parse(readFileSync(configFile, "utf8"));
+	const leftLines = captured.at(-1)?.lines ?? [];
+	await handlePetCommand("dialog right", ctx);
+	const rightSaved = JSON.parse(readFileSync(configFile, "utf8"));
+	const rightLines = captured.at(-1)?.lines ?? [];
+	// then both axes persisted and the rendered order flipped
+	assert.deepEqual(
+		{ placement: leftSaved.dialog.placement, position: leftSaved.dialog.position },
+		{
+			placement: "belowEditor",
+			position: "left",
+		},
+	);
+	assert.deepEqual(
+		{ placement: rightSaved.dialog.placement, position: rightSaved.dialog.position },
+		{
+			placement: "belowEditor",
+			position: "right",
+		},
+	);
+	assert.ok(leftLines[0]?.indexOf("hi handler") < leftLines[0]?.indexOf("ART"), "handler left: status first");
+	assert.ok(rightLines[0]?.indexOf("ART") < rightLines[0]?.indexOf("hi handler"), "handler right: art first");
+	assert.equal(notified.at(-1)?.level, "info");
+	terminalSprite.ansiPet = undefined;
+	terminalSprite.petKey = undefined;
+	state.style = "ascii";
+});
