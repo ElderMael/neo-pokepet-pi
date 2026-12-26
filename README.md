@@ -252,7 +252,7 @@ not here.
       }
     }
   },
-  "dialog": { "placement": "belowEditor", "position": "below" },
+  "dialog": { "placement": "belowEditor", "position": "right" },
   "zoom": 1.0,
   "customBars": [
     { "id": "cost", "label": "cost", "source": "costH5", "cap": 10, "cells": 6 },

@@ -45,8 +45,9 @@
   precedence (argument > config > default),
   including a complete example. Fresh
   `demo.png` captured from the real
-  `statusMeterLines`/`orderPetLines` render:
-  themed `accent` bars, `cost` and `1h`
+  `statusMeterLines`/`orderPetLines` render, with
+  the header line added manually: per-bar hues
+  (not a single `accent`), `cost` and `1h`
   custom bars, side (`right`) dialog.
 
 ## 0.2.21 - S6 fixes: bar values
