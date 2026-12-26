@@ -14,9 +14,6 @@ import {
 	detectIntent,
 	FILE_REACT,
 	fileCategory,
-	INTENT_FAIL,
-	INTENT_OK,
-	INTENT_RUN,
 	isMcpTool,
 	MCP_LINES,
 	MESSAGES,
@@ -28,6 +25,9 @@ import {
 	addEnergy,
 	clearWorkingLine,
 	ensureImageReady,
+	intentFailLines,
+	intentOkLines,
+	intentRunLine,
 	noteEdit,
 	setMood,
 	setWorkingLine,
@@ -163,7 +163,7 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 		if (/diff|review|pull_request|\bpr_|get_diff/i.test(tool)) {
 			state.lastIntent = "review";
 			setWorkingLine("review");
-			return setMood("thinking", { message: INTENT_RUN.review });
+			return setMood("thinking", { message: intentRunLine("review") });
 		}
 
 		if (/^(write|edit|str_replace|create|apply_patch|multi_edit)/.test(tool)) {
@@ -182,8 +182,9 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 		if (tool === "bash") {
 			const intent = detectIntent(String(input.command ?? ""));
 			state.lastIntent = intent;
-			setWorkingLine("working", intent ? INTENT_RUN[intent] : undefined);
-			return setMood("running", { message: intent ? INTENT_RUN[intent] : pick(MESSAGES.working) });
+			const runLine = intent ? intentRunLine(intent) : undefined;
+			setWorkingLine("working", runLine);
+			return setMood("running", { message: runLine ?? pick(MESSAGES.working) });
 		}
 
 		if (/^(read|grep|glob|ls|find|search)/.test(tool)) {
@@ -216,7 +217,7 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 					state.failStreak >= 3
 						? "hang in there! *warm hug*"
 						: intent
-							? pick(INTENT_FAIL[intent])
+							? pick(intentFailLines(intent))
 							: pick(MESSAGES.panic);
 			}
 			setMood("panic", { message: msg });
@@ -238,7 +239,7 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 				setMood("happy", { message: "redemption arc complete! ✦" });
 			} else if (intent && CELEBRATORY.has(intent)) {
 				addEnergy(2);
-				setMood("happy", { message: pick(INTENT_OK[intent]) });
+				setMood("happy", { message: pick(intentOkLines(intent)) });
 			}
 		}
 		state.lastIntent = undefined;

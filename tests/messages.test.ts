@@ -183,3 +183,48 @@ test("should use the pack workingVoices in setWorkingLine", async () => {
 	assert.ok(lines.includes("line voice"));
 	runtime.ctxRef = undefined;
 });
+
+test("should wire index.ts intent lines through pet-controller helpers", async () => {
+	// given the extension entry source
+	const { readFileSync } = await import("node:fs");
+	const src = readFileSync("extensions/index.ts", "utf8");
+	// when inspecting its intent call sites
+	// then index uses the pack-aware helpers, not the generic tables
+	assert.match(src, /intentRunLine\(/);
+	assert.match(src, /intentOkLines\(/);
+	assert.match(src, /intentFailLines\(/);
+	assert.ok(!/INTENT_RUN|INTENT_OK|INTENT_FAIL/.test(src));
+});
+
+test("should use generic intent lines end-to-end for an unknown slug", async () => {
+	// given a pikachu pack and unknown ascii and image slugs
+	writePack({ pikachu: { intent: { test: { run: ["pika running"], ok: ["pika ok"], fail: ["pika fail"] } } } });
+	const { config, content, pc, state } = await load();
+	config.clearConfigCache();
+	state.style = "ascii";
+	state.asciiPetKey = "unknown-mon";
+	// when resolving intent lines for the unknown ascii slug
+	assert.equal(pc.intentRunLine("test"), content.INTENT_RUN.test);
+	assert.deepEqual(pc.intentOkLines("test"), content.INTENT_OK.test);
+	assert.deepEqual(pc.intentFailLines("test"), content.INTENT_FAIL.test);
+	// when resolving for an unknown image slug, then generic returns
+	state.style = "image";
+	state.imagePetSlug = "no-such-pet";
+	assert.equal(pc.intentRunLine("test"), content.INTENT_RUN.test);
+	assert.deepEqual(pc.intentOkLines("test"), content.INTENT_OK.test);
+	assert.deepEqual(pc.intentFailLines("test"), content.INTENT_FAIL.test);
+});
+
+test("should fall through empty intent arrays end-to-end for the active slug", async () => {
+	// given a pikachu pack with empty intent arrays
+	writePack({ pikachu: { intent: { test: { run: [], ok: [], fail: [] } } } });
+	const { config, content, pc, state } = await load();
+	config.clearConfigCache();
+	state.style = "ascii";
+	state.asciiPetKey = "pikachu";
+	// when resolving intent lines for pikachu
+	// then empty arrays fall through to generic
+	assert.equal(pc.intentRunLine("test"), content.INTENT_RUN.test);
+	assert.deepEqual(pc.intentOkLines("test"), content.INTENT_OK.test);
+	assert.deepEqual(pc.intentFailLines("test"), content.INTENT_FAIL.test);
+});

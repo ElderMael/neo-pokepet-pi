@@ -38,6 +38,13 @@
 
 # Changelog
 
+## 0.2.15 - S3 fixes: wire intent lines
+
+- `index.ts` intent `run`/`ok`/`fail` lines now go through
+  `pet-controller` `intentRunLine`/`intentOkLines`/
+  `intentFailLines`; slug comes from `isPetdexStyle()`
+  only, with one `loadConfig()` per call site.
+
 ## 0.2.14 - Per-pet message packs (S3)
 
 - Added `messages.pets[slug]` in `neopokepetpi.json`

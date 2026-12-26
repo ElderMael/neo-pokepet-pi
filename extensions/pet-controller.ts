@@ -27,7 +27,7 @@ import {
 	uninstallPetdexPet,
 } from "./petdex.ts";
 import { callRender } from "./render-hook.ts";
-import { asciiMon, pick, runtime } from "./runtime.ts";
+import { asciiMon, isPetdexStyle, pick, runtime } from "./runtime.ts";
 import { ENERGY_DECAY_PER_MS, saveState, state } from "./state.ts";
 import { prepareTerminalSprite, resetTerminalSprite } from "./terminal-sprite.ts";
 
@@ -50,16 +50,22 @@ export function resolveUninstallTargetDir(slug: string): string | null {
 	return resolvePetdexPetDir(PETDEX_PETS_DIR, slug);
 }
 
-/** Active pet slug: `asciiPetKey` for ASCII, `imagePetSlug` otherwise. */
+/** Active pet slug: `asciiPetKey` for ASCII, `imagePetSlug` for Petdex styles. */
 export function activeMessageSlug(): string | undefined {
-	const slug = state.style !== "ascii" && state.imagePetSlug ? state.imagePetSlug : state.asciiPetKey;
-	return slug || undefined;
+	return (isPetdexStyle() ? state.imagePetSlug : state.asciiPetKey) || undefined;
+}
+
+/** Active slug and its `messages.pets` pack, from a single `loadConfig()`. */
+function activePack(): { slug: string | undefined; pack: PetMessagePack | undefined } {
+	const slug = activeMessageSlug();
+	if (!slug) return { slug: undefined, pack: undefined };
+	const pets = loadConfig().messages.pets;
+	return { slug, pack: Object.hasOwn(pets, slug) ? pets[slug] : undefined };
 }
 
 /** `messages.pets` pack for the active slug; unknown slugs have none. */
 export function messagePack(): PetMessagePack | undefined {
-	const slug = activeMessageSlug();
-	return slug ? loadConfig().messages.pets[slug] : undefined;
+	return activePack().pack;
 }
 
 export const intentRunLine = (intent: Intent): string => intentRun(intent, messagePack());
@@ -68,8 +74,7 @@ export const intentOkLines = (intent: Intent): string[] => intentOk(intent, mess
 
 export const intentFailLines = (intent: Intent): string[] => intentFail(intent, messagePack());
 
-export function idlePool(): string[] {
-	const pack = messagePack();
+export function idlePool(pack: PetMessagePack | undefined = messagePack()): string[] {
 	const base = [...moodLines("idle", pack), ...timeLines(timeBucket(), pack)];
 	if (state.style === "ascii") base.push(...asciiMon().quirks);
 	else if (runtime.activeImagePet?.metadata.description) base.push(runtime.activeImagePet.metadata.description);
@@ -84,18 +89,17 @@ export const addEnergy = (n: number): void => {
 export function setMood(mood: Mood, opts: { message?: string } = {}): void {
 	state.mood = mood;
 	state.frameIdx = 0;
-	state.message = opts.message ?? (mood === "idle" ? pick(idlePool()) : pick(moodLines(mood, messagePack())));
+	const pack = messagePack();
+	state.message = opts.message ?? (mood === "idle" ? pick(idlePool(pack)) : pick(moodLines(mood, pack)));
 	state.lastActivity = Date.now();
 	callRender();
 }
 
 export function setWorkingLine(phase: Parameters<typeof workingMessage>[1], detail?: string): void {
 	if (!runtime.ctxRef?.hasUI) return;
+	const { slug, pack } = activePack();
 	runtime.ctxRef.ui.setWorkingMessage(
-		runtime.ctxRef.ui.theme.fg(
-			"warning",
-			workingMessage(activeMessageSlug() ?? "pikachu", phase, detail, messagePack()),
-		),
+		runtime.ctxRef.ui.theme.fg("warning", workingMessage(slug ?? "pikachu", phase, detail, pack)),
 	);
 }
 
