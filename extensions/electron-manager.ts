@@ -21,8 +21,9 @@ import {
 	resetElectronInstallState,
 	resolveElectronBinary,
 } from "./electron-installer.ts";
+import { feedPet } from "./pet-controller.ts";
 import { loadLocalPetdexPet } from "./petdex.ts";
-import { getPetPersonality, saveState, state } from "./state.ts";
+import { getPetPersonality, state } from "./state.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const workspaceDir = join(__dirname, "..");
@@ -221,7 +222,10 @@ function reapStaleCompanion(): void {
  * renders and the Linux case where Electron relaunches itself (the spawned
  * handle exits while the real window keeps running, re-parented to pi).
  */
-function findCompanionPids(): number[] {
+let lastCompanionScan = 0;
+let lastCompanionPids: number[] = [];
+function findCompanionPids(force = false): number[] {
+	if (!force && Date.now() - lastCompanionScan < 1000) return lastCompanionPids;
 	if (serverPort === 0) return [];
 	const portArg = `--port=${serverPort}`;
 	const pids: number[] = [];
@@ -254,6 +258,8 @@ function findCompanionPids(): number[] {
 	} catch {
 		/* best-effort */
 	}
+	lastCompanionScan = Date.now();
+	lastCompanionPids = pids;
 	return pids;
 }
 
@@ -294,6 +300,7 @@ export function isElectronRunning(): boolean {
 	return false;
 }
 
+const personalityCache = new Map<string, ReturnType<typeof getPetPersonality>>();
 function getSerializedState() {
 	const pet = loadLocalPetdexPet(state.imagePetSlug);
 	const petId = state.imagePetSlug || state.asciiPetKey;
@@ -307,7 +314,15 @@ function getSerializedState() {
 		message: state.message,
 		energy: state.energy,
 		lastIntent: state.lastIntent,
-		personality: getPetPersonality(petId, state.nick),
+		personality: (() => {
+			const key = `${petId}:${state.nick ?? ""}`;
+			let v = personalityCache.get(key);
+			if (!v) {
+				v = getPetPersonality(petId, state.nick);
+				personalityCache.set(key, v);
+			}
+			return v;
+		})(),
 	};
 }
 
@@ -381,7 +396,7 @@ function spawnElectron(binaryPath: string): void {
 		// spawned exits while the real window keeps running (re-parented to pi).
 		// Adopt that survivor instead of treating the companion as dead and
 		// respawning a duplicate window.
-		const survivors = findCompanionPids();
+		const survivors = findCompanionPids(true);
 		if (survivors.length > 0) {
 			companionPid = survivors[0]!;
 			writePidFile(companionPid);
@@ -442,7 +457,7 @@ function launchElectronInner(): void {
 	// A companion bound to this server is already up (an Electron relaunch
 	// re-parented it, or a prior spawn whose handle we lost). Adopt it instead
 	// of spawning a duplicate window.
-	const existing = findCompanionPids();
+	const existing = findCompanionPids(true);
 	if (existing.length > 0) {
 		companionPid = existing[0]!;
 		writePidFile(companionPid);
@@ -586,11 +601,7 @@ export function startElectronManager(): void {
 			if (req.method !== "POST") return deny(405, "Method Not Allowed");
 			if (!headerToken) return deny(401, "Unauthorized");
 			if (!origin || !isAllowedOrigin(origin, serverPort)) return deny(403, "Forbidden");
-			state.energy = Math.min(100, state.energy + 30);
-			state.mood = "happy";
-			state.message = "*nom nom* thank you!";
-			state.lastActivity = Date.now();
-			saveState();
+			feedPet();
 			broadcastState();
 			res.writeHead(200, { "Content-Type": "application/json" });
 			res.end(JSON.stringify({ ok: true, energy: state.energy }));
@@ -626,7 +637,7 @@ export function stopElectron(): void {
 	}
 	// Kill the actual window process(es) too — the spawned handle may have exited
 	// after an Electron relaunch while the real window kept running.
-	const targets = new Set<number>(findCompanionPids());
+	const targets = new Set<number>(findCompanionPids(true));
 	if (companionPid !== null) targets.add(companionPid);
 	for (const pid of targets) {
 		killVerifiedCompanion(pid);

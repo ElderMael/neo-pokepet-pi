@@ -125,7 +125,7 @@ export function noteEdit(): boolean {
 	return state.editTimes.length >= 4;
 }
 
-export function getSystemProcesses(query?: string): { pid: number; name: string }[] {
+export function getSystemProcesses(query?: string, limit = 30): { pid: number; name: string }[] {
 	try {
 		const output = execSync("ps -ax -o pid,comm", { encoding: "utf8" });
 		const lines = output.split("\n").slice(1); // skip header
@@ -151,6 +151,7 @@ export function getSystemProcesses(query?: string): { pid: number; name: string 
 			} else {
 				results.push({ pid, name });
 			}
+			if (results.length >= limit) break;
 		}
 		return results;
 	} catch (err) {

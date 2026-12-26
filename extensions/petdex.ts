@@ -13,6 +13,7 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -138,8 +139,19 @@ export function validatePetJson(raw: unknown): PetdexMetadata {
 	return { id, displayName, description, spritesheetPath: normalized };
 }
 
+const petCache = new Map<string, { mtimeMs: number; pet: PetdexPet }>();
 export function loadLocalPetdexPet(slug: string): PetdexPet | undefined {
 	const safeSlug = slug.trim();
+	const dirForCache = resolvePetdexPetDir(PETDEX_PETS_DIR, safeSlug);
+	try {
+		if (dirForCache) {
+			const mtimeMs = statSync(join(dirForCache, "pet.json")).mtimeMs;
+			const hit = petCache.get(safeSlug);
+			if (hit && hit.mtimeMs === mtimeMs) return hit.pet;
+		}
+	} catch {
+		/* fall through */
+	}
 	const dir = resolvePetdexPetDir(PETDEX_PETS_DIR, safeSlug);
 	if (!dir) return undefined;
 	const petJsonPath = join(dir, "pet.json");
@@ -150,7 +162,13 @@ export function loadLocalPetdexPet(slug: string): PetdexPet | undefined {
 		const spritesheetPath = resolveContainedPath(dir, metadata.spritesheetPath);
 		if (!spritesheetPath) return undefined;
 		if (!existsSync(spritesheetPath)) return undefined;
-		return { slug: safeSlug, dir, metadata, spritesheetPath };
+		const pet = { slug: safeSlug, dir, metadata, spritesheetPath };
+		try {
+			petCache.set(safeSlug, { mtimeMs: statSync(join(dir, "pet.json")).mtimeMs, pet });
+		} catch {
+			/* ignore */
+		}
+		return pet;
 	} catch {
 		return undefined;
 	}
@@ -291,7 +309,10 @@ export async function installPetdexPet(slug: string): Promise<PetdexPet> {
 	}
 	const spriteRes = await downloadBytes(entry.spritesheetUrl);
 	if (!validated) {
-		metadata = { ...metadata, spritesheetPath: `spritesheet${extFromUrlOrType(entry.spritesheetUrl, spriteRes.contentType)}` };
+		metadata = {
+			...metadata,
+			spritesheetPath: `spritesheet${extFromUrlOrType(entry.spritesheetUrl, spriteRes.contentType)}`,
+		};
 	}
 
 	const dir = resolvePetdexPetDir(PETDEX_PETS_DIR, entry.slug);

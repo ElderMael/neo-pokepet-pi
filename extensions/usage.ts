@@ -73,46 +73,55 @@ function tokensOf(u: UsageObj): number {
 	return (u.input ?? 0) + (u.output ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0);
 }
 
+interface ParsedEntry {
+	t: number;
+	tokens: number;
+	cost: number;
+}
+const fileCache = new Map<string, { mtimeMs: number; size: number; entries: ParsedEntry[] }>();
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
+function parseFile(file: string): ParsedEntry[] {
+	const stat = statSync(file);
+	if (stat.size > MAX_FILE_BYTES) return [];
+	const hit = fileCache.get(file);
+	if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) return hit.entries;
+	const entries: ParsedEntry[] = [];
+	for (const line of readFileSync(file, "utf8").split("\n")) {
+		if (!line.includes('"usage"')) continue;
+		try {
+			const entry = JSON.parse(line) as LogEntry;
+			const msg = entry.message ?? entry;
+			const u = msg.usage ?? entry.usage;
+			if (!u) continue;
+			const t = Date.parse(entry.timestamp ?? entry.message?.timestamp ?? "");
+			if (Number.isNaN(t)) continue;
+			entries.push({ t, tokens: tokensOf(u), cost: typeof u.cost?.total === "number" ? u.cost.total : 0 });
+		} catch {}
+	}
+	fileCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, entries });
+	return entries;
+}
+
 function computeUsage(now: number): UsageWindows {
 	const h5: UsageWindow = { tokens: 0, cost: 0 };
 	const week: UsageWindow = { tokens: 0, cost: 0 };
 
 	for (const file of listSessionFiles()) {
-		// Skip files untouched for over a week — every entry in them is too old.
+		let entries: ParsedEntry[];
 		try {
-			if (now - statSync(file).mtimeMs > WEEK_MS) continue;
+			entries = parseFile(file);
 		} catch {
-			continue;
+			entries = [];
 		}
-		let text: string;
-		try {
-			text = readFileSync(file, "utf8");
-		} catch {
-			continue;
-		}
-		for (const line of text.split("\n")) {
-			if (!line.includes('"usage"')) continue;
-			let entry: LogEntry;
-			try {
-				entry = JSON.parse(line) as LogEntry;
-			} catch {
-				continue;
-			}
-			const msg = entry.message ?? entry;
-			const u = msg.usage ?? entry.usage;
-			if (!u) continue;
-			const ts = entry.timestamp ?? entry.message?.timestamp;
-			const t = ts ? Date.parse(ts) : Number.NaN;
-			if (Number.isNaN(t)) continue;
-			const age = now - t;
+		for (const e of entries) {
+			const age = now - e.t;
 			if (age < 0 || age > WEEK_MS) continue;
-			const tokens = tokensOf(u);
-			const cost = typeof u.cost?.total === "number" ? u.cost.total : 0;
-			week.tokens += tokens;
-			week.cost += cost;
+			week.tokens += e.tokens;
+			week.cost += e.cost;
 			if (age <= FIVE_HOURS_MS) {
-				h5.tokens += tokens;
-				h5.cost += cost;
+				h5.tokens += e.tokens;
+				h5.cost += e.cost;
 			}
 		}
 	}

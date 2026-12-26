@@ -17,9 +17,9 @@ import {
 import { MON } from "./mons.ts";
 import {
 	activateImagePet,
-	addEnergy,
 	choosePet,
 	ensureImageReady,
+	feedPet,
 	formatGalleryPet,
 	getSystemProcesses,
 	isValidKillPid,
@@ -206,9 +206,7 @@ export async function handlePetCommand(args: string, ctx: ExtensionContext): Pro
 				return ctx.ui.notify(`Nicknamed ${state.nick} ♥`, "info");
 
 			case "feed":
-				addEnergy(30);
-				saveState();
-				setMood("happy", { message: pick(["*nom nom* thank you!", "a berry! best partner ✦", "*happy wiggle*"]) });
+				feedPet();
 				return ctx.ui.notify(`Fed ${displayName()} a berry (energy ${Math.round(state.energy)})`, "info");
 
 			case "limit":
