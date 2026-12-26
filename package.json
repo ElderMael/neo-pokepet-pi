@@ -62,5 +62,8 @@
 	"dependencies": {
 		"electron": "^42.11.16",
 		"sharp": "^0.35.5"
+	},
+	"engines": {
+		"node": ">=24"
 	}
 }

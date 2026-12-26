@@ -271,17 +271,44 @@ Project structure:
 
 ```text
 extensions/
-|-- index.ts                  entry point, events, /pet command, render routing
+|-- index.ts                  wiring only: pi.on()/registerCommand dispatch
+|-- commands.ts               /pet switch and help table
+|-- pet-controller.ts         mood, energy, tick, choose, feed
+|-- render.ts                 terminal widget rendering
+|-- runtime.ts                shared wiring state (ctx, timers, caches)
+|-- terminal-sprite.ts        in-terminal Petdex sprite preparation
+|-- petdex-atlas.ts           shared atlas constants, validation, hashing
 |-- petdex.ts                 local Petdex loading and gallery installs
+|-- petdex-renderer.ts        sprite atlas to ANSI fallback frames
 |-- petdex-native-renderer.ts sprite atlas to native PNG frames
 |-- petdex-widget.ts          Pi TUI Image widget for native rendering
-|-- petdex-renderer.ts        sprite atlas to ANSI fallback frames
+|-- electron-manager.ts       loopback server, SSE, Electron lifecycle
+|-- electron-installer.ts     Electron binary download
+|-- electron/                 main.cjs, preload.cjs, index.html, renderer.js
+|-- awake.ts                  keep-awake (caffeinate / systemd-inhibit)
+|-- usage.ts                  rolling usage windows from session logs
 |-- mons.ts                   legacy ASCII roster and compact frame builder
 |-- sprites.ts                legacy large ASCII art
 |-- content.ts                mood lines and intent detection
 |-- state.ts                  persistence and migration
 `-- colors.ts                 ANSI color helpers
+scripts/                     cli.js (add/list/remove/--help/--version)
+tests/                       node:test suites (npm test)
+.github/workflows/           lint + publish CI (test, lint, typecheck)
 ```
+
+Environment variables:
+
+| Variable | Purpose |
+| --- | --- |
+| `PI_POKEPET_PETDEX_DIR` | Petdex pets root (default `~/.codex/pets`). |
+| `PI_POKEPET_PETDEX_MANIFEST_URL` | Petdex manifest URL (CLI only). |
+| `PI_POKEPET_SESSIONS_DIR` | Session logs for usage (default `~/.pi/agent/sessions`). |
+| `PI_POKEPET_REDUCED_MOTION` | `1`/`true` slows the tick and Electron frames. |
+| `PI_POKEPET_WINDOW_WIDTH` / `PI_POKEPET_WINDOW_HEIGHT` | Electron window size. |
+| `PI_POKEPET_WINDOW_DISPLAY` | Display index for the Electron window. |
+| `PI_POKEPET_WINDOW_POSITION` | `bottom-right` (default), `bottom-left`, `top-right`, `top-left`. |
+| `NO_COLOR` | Disables ANSI colour. |
 
 ## Provenance
 

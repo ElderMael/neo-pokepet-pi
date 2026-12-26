@@ -87,6 +87,8 @@ function shouldRunReleaseChecks(modifiedFiles) {
 		const f = file.toLowerCase();
 		return (
 			f.startsWith("extensions/") ||
+			f.startsWith("scripts/") ||
+			f.startsWith("tests/") ||
 			f === "package.json" ||
 			f === "readme.md" ||
 			f === "changelog.md" ||

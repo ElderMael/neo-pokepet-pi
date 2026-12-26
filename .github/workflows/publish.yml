@@ -39,5 +39,11 @@ jobs:
       - name: Run Biome check
         run: npm run lint
 
+      - name: Run tests
+        run: npm test
+
+      - name: Typecheck
+        run: npm run typecheck
+
       - name: Publish to NPM via OIDC trusted publishing
         run: npm publish --provenance
