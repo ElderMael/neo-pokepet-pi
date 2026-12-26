@@ -1,6 +1,6 @@
 {
 	"name": "@eldermael/neo-pokepet-pi",
-	"version": "0.2.5",
+	"version": "0.2.6",
 	"bin": {
 		"neo-pokepet-pi": "scripts/cli.js",
 		"neo-pets": "scripts/cli.js",
@@ -44,11 +44,13 @@
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
 		"test": "node --test --import tsx tests/*.test.ts",
+		"typecheck": "tsc --noEmit",
 		"check-version": "node scripts/check-version-bump.js"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.4.16",
-		"tsx": "^4.22.3"
+		"tsx": "^4.22.3",
+		"typescript": "^5.9.3"
 	},
 	"files": [
 		"extensions",

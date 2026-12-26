@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased - `running` messages and typecheck gate (#6)
+
+- Added a `running` array to `MESSAGES` so every `Mood` has
+  message lines, and mapped the `running` mood to the `running`
+  Petdex state.
+- Added `typescript` and `tsconfig.json`, plus a `typecheck`
+  script (`tsc --noEmit`) over `extensions/` and `tests/`.
+
 ## Unreleased - Electron trust boundary (#2, #3)
 
 - Sandboxed the Electron renderer (`sandbox: true`), fixing the

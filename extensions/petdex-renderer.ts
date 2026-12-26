@@ -85,6 +85,8 @@ export function selectPetdexState(mood: Mood, intent?: Intent): PetdexState {
 			return "failed";
 		case "guard":
 			return "waiting";
+		case "running":
+			return "running";
 	}
 }
 

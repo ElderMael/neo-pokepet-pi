@@ -24,6 +24,7 @@ export const MESSAGES: Record<Mood, string[]> = {
 	happy: ["yaaay! ✦", "we did it!", "*happy dance*", "clean run! ✦", "*sparkles*"],
 	panic: ["uh oh...", "*nervous*", "we'll fix it!", "deep breaths...", "you got this!"],
 	sleep: ["*snoozing* zzz", "wake me when it's go time", "*dreams of berries*"],
+	running: ["on the move! ✦", "dash dash dash~", "zoomies engaged ✦", "keeping pace with you", "*rushing along*"],
 	guard: [
 		"on watch ☕",
 		"keeping your system awake~",

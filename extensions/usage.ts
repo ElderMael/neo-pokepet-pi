@@ -15,7 +15,7 @@
  * Results are cached for a short TTL because render() runs several times/sec.
  */
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { type Dirent, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -52,7 +52,7 @@ let cache: { at: number; data: UsageWindows } | null = null;
 function listSessionFiles(): string[] {
 	const out: string[] = [];
 	const walk = (dir: string): void => {
-		let entries: ReturnType<typeof readdirSync>;
+		let entries: Dirent[];
 		try {
 			entries = readdirSync(dir, { withFileTypes: true });
 		} catch {
