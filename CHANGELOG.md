@@ -1,3 +1,9 @@
+## 0.2.10 - CI fix (deterministic `ps` test)
+
+- Made the `getSystemProcesses` perf test deterministic by stubbing `ps`
+  via `PATH` with canned output, so it passes on runners with no
+  matching `node` processes. Production code unchanged.
+
 ## 0.2.9 - Performance review fixes (QA, security, architecture)
 
 - Fixed all QA, security and architecture review findings from

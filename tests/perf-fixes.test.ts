@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -458,16 +467,40 @@ test("should lower each process line once and match via execFileSync ps args", a
 		src.indexOf("export function getSystemProcesses"),
 		src.indexOf("export function formatGalleryPet"),
 	);
-	// when: querying with an uppercase needle and a small limit
-	const matches = getSystemProcesses("NODE", 5);
-	// then: only one lowercase per line (plus the query once), matched
-	// against the whole line, and ps runs by args, never a shell pipeline
-	assert.equal((fn.match(/\.toLowerCase\(\)/g) ?? []).length, 2);
-	assert.match(fn, /trimmed\.toLowerCase\(\)\.includes\(normalizedQuery\)/);
-	assert.doesNotMatch(fn, /name\.toLowerCase|fullPath\.toLowerCase|execSync\(|grep|head -n/);
-	assert.match(fn, /execFileSync\("ps", \["-ax", "-o", "pid,comm"\]/);
-	assert.ok(matches.length >= 1 && matches.length <= 5);
-	assert.ok(matches.every((m) => /node/i.test(m.name)));
+	// given: a stub `ps` on PATH returning canned lines (no real runner
+	// process list, so the result is the same on every machine)
+	const originalPath = process.env.PATH;
+	const stubDir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-ps-"));
+	try {
+		writeFileSync(
+			join(stubDir, "ps"),
+			"#!/bin/sh\nprintf '%s\\n' '  PID COMMAND' '  111 /usr/local/bin/node' " +
+				"'  222 /opt/node/bin/node' '  333 /usr/sbin/cron' '  444 node' " +
+				"'  555 /usr/bin/Node' '  666 /usr/local/bin/node' " +
+				"'  777 /usr/local/bin/node' '  888 /usr/local/bin/node'\n",
+		);
+		chmodSync(join(stubDir, "ps"), 0o755);
+		process.env.PATH = `${stubDir}${delimiter}${originalPath ?? ""}`;
+		// when: querying with an uppercase needle and a small limit
+		const matches = getSystemProcesses("NODE", 5);
+		// then: only one lowercase per line (plus the query once), matched
+		// against the whole line, and ps runs by args, never a shell pipeline
+		assert.equal((fn.match(/\.toLowerCase\(\)/g) ?? []).length, 2);
+		assert.match(fn, /trimmed\.toLowerCase\(\)\.includes\(normalizedQuery\)/);
+		assert.doesNotMatch(fn, /name\.toLowerCase|fullPath\.toLowerCase|execSync\(|grep|head -n/);
+		assert.match(fn, /execFileSync\("ps", \["-ax", "-o", "pid,comm"\]/);
+		assert.deepEqual(matches, [
+			{ pid: 111, name: "node" },
+			{ pid: 222, name: "node" },
+			{ pid: 444, name: "node" },
+			{ pid: 555, name: "Node" },
+			{ pid: 666, name: "node" },
+		]);
+	} finally {
+		if (originalPath === undefined) delete process.env.PATH;
+		else process.env.PATH = originalPath;
+		rmSync(stubDir, { recursive: true, force: true });
+	}
 });
 
 test("should evict the pet cache only once when at capacity (#49)", () => {
