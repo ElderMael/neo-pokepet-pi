@@ -357,3 +357,82 @@ test("should invalidate terminal-sprite prepare when zoom changes", async () => 
 	assert.notEqual(secondKey, firstKey);
 	state.style = "ascii";
 });
+
+test("should gate large art iff preset × zoom is at least 2", async () => {
+	// given the large-art gate
+	const { usesLargeArt } = await import("../extensions/config.ts");
+	// when checking boundary pairs
+	// then only scale ≥ 2 uses large art
+	assert.equal(usesLargeArt("small", 1.9), false);
+	assert.equal(usesLargeArt("small", 2.0), true);
+	assert.equal(usesLargeArt("large", 0.9), false);
+	assert.equal(usesLargeArt("large", 1.0), true);
+	assert.equal(usesLargeArt("large", 0.5), false);
+});
+
+test("should keep petKey and decodedKey zoom-invariant only at the same zoom", async () => {
+	// given a local Petdex pet and kitty capabilities
+	process.env.PI_POKEPET_PETDEX_DIR = join(homeDir, ".codex", "pets");
+	const { prepareTerminalSprite, terminalSprite, resetTerminalSprite } = await import(
+		"../extensions/terminal-sprite.ts"
+	);
+	const { setNativeImageCapabilitiesForTests } = await import("../extensions/petdex-widget.ts");
+	const { state } = await import("../extensions/state.ts");
+	const { clearConfigCache } = await import("../extensions/config.ts");
+	const petDir = join(homeDir, ".codex", "pets", "zoom-decode");
+	mkdirSync(petDir, { recursive: true });
+	writeFileSync(
+		join(petDir, "pet.json"),
+		JSON.stringify({ id: "zoom-decode", displayName: "Zoom", description: "x", spritesheetPath: "spritesheet.png" }),
+	);
+	await sharp({ create: { width: 72, height: 81, channels: 4, background: { r: 0, g: 255, b: 0, alpha: 1 } } })
+		.png()
+		.toFile(join(petDir, "spritesheet.png"));
+	setNativeImageCapabilitiesForTests({ images: "kitty", trueColor: true, hyperlinks: true });
+	state.style = "terminal";
+	state.imagePetSlug = "zoom-decode";
+	state.size = "small";
+	resetTerminalSprite();
+	// when preparing small at zoom 1.0
+	writeConfig({ zoom: 1.0 });
+	clearConfigCache(configFile);
+	await prepareTerminalSprite();
+	const firstKey = terminalSprite.petKey;
+	const firstNative = terminalSprite.nativePet;
+	const firstCacheKey = firstNative?.cacheKey;
+	assert.equal(firstKey?.zoom, 1.0);
+	assert.equal(terminalSprite.decodedKey?.zoom, 1.0);
+	assert.equal(firstNative?.size, "small");
+	// then clearing only nativePet restores it from the decoded memo
+	terminalSprite.nativePet = undefined;
+	await prepareTerminalSprite();
+	assert.equal(terminalSprite.nativePet, firstNative);
+	assert.equal(terminalSprite.petKey, firstKey);
+	// when preparing small at zoom 2.0, then large at zoom 1.0
+	writeConfig({ zoom: 2.0 });
+	clearConfigCache(configFile);
+	await prepareTerminalSprite();
+	const smallTwoKey = terminalSprite.petKey;
+	const smallTwoNative = (
+		terminalSprite as { nativePet: import("../extensions/petdex-native-renderer.ts").NativeRenderedPet | undefined }
+	).nativePet;
+	const smallTwoCacheKey = smallTwoNative?.cacheKey;
+	assert.equal(smallTwoKey?.zoom, 2.0);
+	assert.equal(terminalSprite.decodedKey?.zoom, 2.0);
+	assert.notEqual(smallTwoCacheKey, firstCacheKey);
+	state.size = "large";
+	writeConfig({ zoom: 1.0 });
+	clearConfigCache(configFile);
+	await prepareTerminalSprite();
+	// then small@2.0 and large@1.0 have different keys, both distinct from small@1.0
+	assert.equal(terminalSprite.petKey?.size, "large");
+	assert.equal(terminalSprite.petKey?.zoom, 1.0);
+	const largeNative = (
+		terminalSprite as { nativePet: import("../extensions/petdex-native-renderer.ts").NativeRenderedPet | undefined }
+	).nativePet;
+	assert.notEqual(largeNative?.cacheKey, smallTwoCacheKey);
+	assert.notEqual(largeNative?.cacheKey, firstCacheKey);
+	assert.notEqual(smallTwoKey, firstKey);
+	state.size = "small";
+	state.style = "ascii";
+});

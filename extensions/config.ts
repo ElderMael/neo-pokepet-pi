@@ -71,7 +71,7 @@ export function effectiveScale(size: "small" | "large", zoom = DEFAULT_ZOOM): nu
 	return (size === "large" ? 2 : 1) * clampZoom(zoom);
 }
 
-/** ASCII large-art gate: large art once the effective scale reaches 2×. */
+/** ASCII large-art gate: large art iff preset × zoom ≥ 2. */
 export function usesLargeArt(size: "small" | "large", zoom = DEFAULT_ZOOM): boolean {
 	return effectiveScale(size, zoom) >= 2;
 }

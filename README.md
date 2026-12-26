@@ -118,9 +118,11 @@ Zoom keeps the `small`/`large` preset and multiplies it:
 `zoom` in `neopokepetpi.json` (default `1.0`, step `0.1`,
 clamped `0.5`–`2.0`) and `/pet zoom <n>` persist it.
 Effective size is preset × zoom for native budgets, ANSI
-target width/rows, and the ASCII large-art gate (`small`
-at `2.0` and `large` at `1.0`+ use large art; `large` at
-`0.5` uses small art). `zoom: 1.0` is exactly v0.2.10.
+target width/rows, and the ASCII large-art gate (large art iff
+preset × zoom ≥ 2: `small` only at `2.0`; `large` at `1.0` and
+above; `large` at `0.5`–`0.9` uses small art). `zoom: 1.0` is
+exactly v0.2.10. The Electron window (`/pet style image`)
+ignores `zoom` (out of scope): its size follows the window.
 
 Bars are themed from the live pi theme (OKHSL `vars`, `colors`
 aliases) and configurable per bar in `neopokepetpi.json`:
