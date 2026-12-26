@@ -43,7 +43,7 @@ pi -e npm:@eldermael/neo-pokepet-pi
 /pet gallery [query]         search the public Petdex gallery
 /pet install <slug>          download and select a Petdex / codex-pets gallery pet
 /pet nick <nickname>         give it a nickname
-/pet feed                    restore energy
+/pet feed [n]               restore energy (n sets the persistent default)
 /pet limit [5h|week <n>]     show/set rolling token usage caps (e.g. 10m, 50m)
 /pet awake [reason]          keep your system from sleeping
 /pet sleep                   release keep-awake or make the pet nap
@@ -104,6 +104,13 @@ Then select it in pi:
 ```
 
 Energy persists across sessions in `~/.pi/agent/pokepet-state.json`.
+
+The feed amount is configurable in
+`~/.pi/agent/neopokepetpi.json` (`feed.amount`, default `30`).
+Bare `/pet feed` uses that amount; `/pet feed <n>` feeds `n`
+(clamped to `0`–`100`) and saves it as the new default.
+Non-numeric values error without feeding or writing. Unknown
+keys are ignored and invalid values fall back per-field.
 
 | pi mood | Petdex row | Description |
 | --- | --- | --- |

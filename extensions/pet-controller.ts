@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { basename } from "node:path";
 import { isAwake } from "./awake.ts";
 import { isReducedMotion } from "./colors.ts";
+import { loadConfig, setFeedAmount } from "./config.ts";
 import { MESSAGES, TIME_LINES, timeBucket, workingMessage } from "./content.ts";
 import { MON, type Mood } from "./mons.ts";
 import {
@@ -207,9 +208,30 @@ export async function choosePet(value: string): Promise<string> {
 	throw new Error(`Unknown pet. Try /pet list or /pet gallery ${key}`);
 }
 
-/** Shared feed action used by /pet feed and the Electron /action/feed handler. */
-export function feedPet(): number {
-	addEnergy(30);
+/** Parse a single numeric /pet feed argument; null when non-numeric. */
+export function parseFeedAmount(value: string): number | null {
+	const trimmed = value.trim();
+	if (!/^-?\d+(\.\d+)?$/.test(trimmed)) return null;
+	const parsed = Number(trimmed);
+	return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * Shared feed action used by /pet feed and the Electron /action/feed
+ * handler. Bare calls resolve `feed.amount` from config (default 30);
+ * an explicit amount is clamped to 0-100, fed, and persisted as the
+ * new default.
+ */
+export function feedPet(amount?: number): number {
+	const resolved = amount === undefined ? loadConfig().feed.amount : Math.max(0, Math.min(100, amount));
+	if (amount !== undefined) {
+		try {
+			setFeedAmount(resolved);
+		} catch {
+			/* best-effort: a failed persist still feeds */
+		}
+	}
+	addEnergy(resolved);
 	state.mood = "happy";
 	state.message = "*nom nom* thank you!";
 	state.lastActivity = Date.now();

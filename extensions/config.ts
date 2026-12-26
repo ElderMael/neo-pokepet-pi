@@ -1,0 +1,244 @@
+/**
+ * User config: ~/.pi/agent/neopokepetpi.json.
+ *
+ * Precedence: argument > config > built-in default. Unknown keys are
+ * ignored; an invalid value falls back per-field, never whole-file.
+ * S1 wires only `feed.amount`; later slices reuse this schema.
+ */
+
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+
+export const CONFIG_FILENAME = "neopokepetpi.json";
+export const DEFAULT_FEED_AMOUNT = 30;
+
+export interface FeedConfig {
+	amount: number;
+}
+
+export interface BarsConfig {
+	glyphs: { filled: string; empty: string };
+	cells: { energy: number; h5: number; week: number };
+	thresholds: { pct: number }[];
+	colors: Record<string, string>;
+	theme: string;
+}
+
+export interface PetMessagePack {
+	mood?: Record<string, string[]>;
+	workingVoices?: string[];
+	time?: Record<string, string[]>;
+	intent?: Record<string, Record<string, string[]>>;
+}
+
+export interface MessagesConfig {
+	pets: Record<string, PetMessagePack>;
+}
+
+export interface DialogConfig {
+	placement: "aboveEditor" | "belowEditor";
+	position: "above" | "below" | "left" | "right";
+}
+
+export interface CustomBarConfig {
+	id: string;
+	label: string;
+	source: string;
+	cap?: number;
+	cells?: number;
+	glyphs?: { filled: string; empty: string };
+	thresholds?: { pct: number }[];
+	visible?: boolean;
+}
+
+export interface PokepetConfig {
+	feed: FeedConfig;
+	bars: BarsConfig;
+	messages: MessagesConfig;
+	dialog: DialogConfig;
+	zoom: number;
+	customBars: CustomBarConfig[];
+}
+
+export function configPath(home = homedir()): string {
+	return join(home, ".pi", "agent", CONFIG_FILENAME);
+}
+
+export function defaultConfig(): PokepetConfig {
+	return {
+		feed: { amount: DEFAULT_FEED_AMOUNT },
+		bars: {
+			glyphs: { filled: "▓", empty: "░" },
+			cells: { energy: 4, h5: 6, week: 6 },
+			thresholds: [{ pct: 70 }, { pct: 90 }],
+			colors: { energy: "accent", h5: "accent" },
+			theme: "live",
+		},
+		messages: { pets: {} },
+		dialog: { placement: "belowEditor", position: "below" },
+		zoom: 1.0,
+		customBars: [],
+	};
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isFiniteNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isPositiveInt = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0;
+const stringArray = (v: unknown): string[] | undefined =>
+	Array.isArray(v) && v.every((item) => typeof item === "string") ? [...(v as string[])] : undefined;
+
+function stringRecordOfArrays(v: unknown): Record<string, string[]> | undefined {
+	if (!isRecord(v)) return undefined;
+	const out: Record<string, string[]> = {};
+	for (const [key, value] of Object.entries(v)) {
+		const arr = stringArray(value);
+		if (arr) out[key] = arr;
+	}
+	return out;
+}
+
+function resolveMessagePack(raw: unknown): PetMessagePack {
+	if (!isRecord(raw)) return {};
+	const pack: PetMessagePack = {};
+	const mood = stringRecordOfArrays(raw.mood);
+	if (mood) pack.mood = mood;
+	const voices = stringArray(raw.workingVoices);
+	if (voices) pack.workingVoices = voices;
+	const time = stringRecordOfArrays(raw.time);
+	if (time) pack.time = time;
+	if (isRecord(raw.intent)) {
+		const intent: Record<string, Record<string, string[]>> = {};
+		for (const [key, value] of Object.entries(raw.intent)) {
+			const bucket = stringRecordOfArrays(value);
+			if (bucket) intent[key] = bucket;
+		}
+		pack.intent = intent;
+	}
+	return pack;
+}
+
+function resolveCustomBar(raw: unknown): CustomBarConfig | undefined {
+	if (
+		!isRecord(raw) ||
+		typeof raw.id !== "string" ||
+		!raw.id ||
+		typeof raw.label !== "string" ||
+		typeof raw.source !== "string" ||
+		!raw.source
+	)
+		return undefined;
+	const bar: CustomBarConfig = { id: raw.id, label: raw.label, source: raw.source };
+	if (isFiniteNumber(raw.cap) && raw.cap > 0) bar.cap = raw.cap;
+	if (isPositiveInt(raw.cells)) bar.cells = raw.cells;
+	if (
+		isRecord(raw.glyphs) &&
+		typeof raw.glyphs.filled === "string" &&
+		raw.glyphs.filled &&
+		typeof raw.glyphs.empty === "string" &&
+		raw.glyphs.empty
+	)
+		bar.glyphs = { filled: raw.glyphs.filled, empty: raw.glyphs.empty };
+	if (Array.isArray(raw.thresholds)) {
+		const thresholds = raw.thresholds.flatMap((t) =>
+			isRecord(t) && isFiniteNumber(t.pct) && t.pct >= 0 && t.pct <= 100 ? [{ pct: t.pct }] : [],
+		);
+		if (thresholds.length) bar.thresholds = thresholds;
+	}
+	if (typeof raw.visible === "boolean") bar.visible = raw.visible;
+	return bar;
+}
+
+/** Validate unknown input per-field; unknown keys are dropped. */
+export function resolveConfig(raw: unknown): PokepetConfig {
+	const config = defaultConfig();
+	if (!isRecord(raw)) return config;
+
+	if (isRecord(raw.feed) && isFiniteNumber(raw.feed.amount) && raw.feed.amount >= 0 && raw.feed.amount <= 100)
+		config.feed.amount = raw.feed.amount;
+
+	if (isRecord(raw.bars)) {
+		if (isRecord(raw.bars.glyphs)) {
+			if (typeof raw.bars.glyphs.filled === "string" && raw.bars.glyphs.filled)
+				config.bars.glyphs.filled = raw.bars.glyphs.filled;
+			if (typeof raw.bars.glyphs.empty === "string" && raw.bars.glyphs.empty)
+				config.bars.glyphs.empty = raw.bars.glyphs.empty;
+		}
+		if (isRecord(raw.bars.cells)) {
+			for (const key of ["energy", "h5", "week"] as const)
+				if (isPositiveInt(raw.bars.cells[key])) config.bars.cells[key] = raw.bars.cells[key];
+		}
+		if (Array.isArray(raw.bars.thresholds)) {
+			const thresholds = raw.bars.thresholds.flatMap((t) =>
+				isRecord(t) && isFiniteNumber(t.pct) && t.pct >= 0 && t.pct <= 100 ? [{ pct: t.pct }] : [],
+			);
+			if (thresholds.length) config.bars.thresholds = thresholds;
+		}
+		if (isRecord(raw.bars.colors)) {
+			for (const [key, value] of Object.entries(raw.bars.colors))
+				if (typeof value === "string" && value) config.bars.colors[key] = value;
+		}
+		if (raw.bars.theme === "live") config.bars.theme = "live";
+	}
+
+	if (isRecord(raw.messages) && isRecord(raw.messages.pets)) {
+		for (const [slug, pack] of Object.entries(raw.messages.pets)) config.messages.pets[slug] = resolveMessagePack(pack);
+	}
+
+	if (isRecord(raw.dialog)) {
+		if (raw.dialog.placement === "aboveEditor" || raw.dialog.placement === "belowEditor")
+			config.dialog.placement = raw.dialog.placement;
+		if (
+			raw.dialog.position === "above" ||
+			raw.dialog.position === "below" ||
+			raw.dialog.position === "left" ||
+			raw.dialog.position === "right"
+		)
+			config.dialog.position = raw.dialog.position;
+	}
+
+	if (isFiniteNumber(raw.zoom) && raw.zoom >= 0.5 && raw.zoom <= 2.0) config.zoom = raw.zoom;
+
+	if (Array.isArray(raw.customBars)) {
+		for (const entry of raw.customBars) {
+			const bar = resolveCustomBar(entry);
+			if (bar) config.customBars.push(bar);
+		}
+	}
+
+	return config;
+}
+
+export function loadConfig(path = configPath()): PokepetConfig {
+	try {
+		if (!existsSync(path)) return defaultConfig();
+		return resolveConfig(JSON.parse(readFileSync(path, "utf8")) as unknown);
+	} catch {
+		return defaultConfig();
+	}
+}
+
+export function saveConfig(config: PokepetConfig, path = configPath()): void {
+	const resolved = resolveConfig(config);
+	mkdirSync(dirname(path), { recursive: true });
+	try {
+		if (lstatSync(path).isSymbolicLink()) rmSync(path, { force: true });
+	} catch {
+		/* absent */
+	}
+	const tmpFile = `${path}.tmp`;
+	try {
+		if (lstatSync(tmpFile).isSymbolicLink()) rmSync(tmpFile, { force: true });
+	} catch {
+		/* absent */
+	}
+	writeFileSync(tmpFile, `${JSON.stringify(resolved, null, 2)}\n`);
+	renameSync(tmpFile, path);
+}
+
+export function setFeedAmount(amount: number, path = configPath()): PokepetConfig {
+	const config = loadConfig(path);
+	config.feed.amount = Math.max(0, Math.min(100, amount));
+	saveConfig(config, path);
+	return config;
+}

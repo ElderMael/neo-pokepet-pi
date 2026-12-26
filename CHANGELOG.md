@@ -1,3 +1,11 @@
+## 0.2.11 - Configurable feed amount (S1)
+
+- Added `~/.pi/agent/neopokepetpi.json` config (loader, per-field
+  fallback, atomic writer; unknown keys ignored).
+- `/pet feed <n>` feeds `n` (clamped 0–100) and persists it;
+  bare `/pet feed` uses `feed.amount` (default 30). Non-numeric
+  values error without feeding or writing.
+
 ## 0.2.10 - CI fix (deterministic `ps` test)
 
 - Made the `getSystemProcesses` perf test deterministic by stubbing `ps`

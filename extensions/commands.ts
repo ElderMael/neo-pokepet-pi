@@ -23,6 +23,7 @@ import {
 	formatGalleryPet,
 	getSystemProcesses,
 	isValidKillPid,
+	parseFeedAmount,
 	resolveUninstallTargetDir,
 	setMood,
 } from "./pet-controller.ts";
@@ -228,10 +229,12 @@ export const PET_COMMANDS: PetCommandDef[] = [
 	},
 	{
 		cmd: "feed",
-		usage: "/pet feed",
-		description: "Feed your pet to restore energy",
-		handler: async (ctx, _value) => {
-			feedPet();
+		usage: "/pet feed [n]",
+		description: "Feed your pet to restore energy (n sets the persistent default)",
+		handler: async (ctx, value) => {
+			const amount = parseFeedAmount(value);
+			if (value && amount === null) return ctx.ui.notify("Usage: /pet feed [n]", "error");
+			feedPet(amount ?? undefined);
 			return ctx.ui.notify(`Fed ${displayName()} a berry (energy ${Math.round(state.energy)})`, "info");
 		},
 	},
