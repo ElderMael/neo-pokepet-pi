@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	statSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -196,6 +198,229 @@ test("should reject native-cache filenames escaping the cache dir", async () => 
 	// then it is rejected
 	assert.equal(readCachedNativePet(join(root, "frames.json")), undefined);
 	rmSync(root, { recursive: true, force: true });
+});
+
+test("should reject root itself and symlink escapes in resolveContainedPath", async () => {
+	const { resolveContainedPath } = await import("../extensions/petdex.ts");
+	// given a root with a symlinked dir and file pointing outside it
+	const root = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-root-"));
+	const outside = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-outside-"));
+	mkdirSync(join(root, "sub"), { recursive: true });
+	writeFileSync(join(outside, "file.png"), "outside");
+	symlinkSync(outside, join(root, "link"));
+	symlinkSync(join(outside, "file.png"), join(root, "file-link.png"));
+	try {
+		// when resolving root itself, a `..` escape, or a symlink escape
+		// then all are rejected, but a real nested path resolves inside root
+		assert.equal(resolveContainedPath(root, "."), null);
+		assert.equal(resolveContainedPath(root, "sub/.."), null);
+		assert.equal(resolveContainedPath(root, "link/file.png"), null);
+		assert.equal(resolveContainedPath(root, "file-link.png"), null);
+		assert.equal(resolveContainedPath(root, ""), null);
+		assert.equal(resolveContainedPath(root, "/abs/file.png"), null);
+		assert.equal(resolveContainedPath(root, "sub/file.png"), join(realpathSync(root), "sub", "file.png"));
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+		rmSync(outside, { recursive: true, force: true });
+	}
+});
+
+test("should bound isValidKillPid to safe integers <= 2147483647", async () => {
+	const { isValidKillPid } = await import("../extensions/index.ts");
+	// given the maximum 32-bit PID and values above it
+	// when validating kill arguments
+	// then only the in-range value passes
+	assert.equal(isValidKillPid("2147483647", 100, 101), 2147483647);
+	assert.equal(isValidKillPid("2147483648", 100, 101), null);
+	assert.equal(isValidKillPid("9007199254740993", 100, 101), null);
+});
+
+test("should bound readPidFile to >= 2 and <= 2147483647", async () => {
+	const { PID_FILE, readPidFile } = await import("../extensions/electron-manager.ts");
+	mkdirSync(dirname(PID_FILE), { recursive: true });
+	try {
+		// given pidfile contents at and beyond the range
+		// when reading the pidfile
+		// then out-of-range values are rejected
+		writeFileSync(PID_FILE, "1");
+		assert.equal(readPidFile(), null);
+		writeFileSync(PID_FILE, "2");
+		assert.equal(readPidFile(), 2);
+		writeFileSync(PID_FILE, "2147483647");
+		assert.equal(readPidFile(), 2147483647);
+		writeFileSync(PID_FILE, "2147483648");
+		assert.equal(readPidFile(), null);
+		writeFileSync(PID_FILE, "9007199254740993");
+		assert.equal(readPidFile(), null);
+	} finally {
+		rmSync(PID_FILE, { force: true });
+	}
+});
+
+test("should replace an existing regular PID file with 0600 in writePidFile", async () => {
+	const { PID_FILE, writePidFile } = await import("../extensions/electron-manager.ts");
+	mkdirSync(dirname(PID_FILE), { recursive: true });
+	writeFileSync(PID_FILE, "old");
+	// when writing over an existing regular file (EEXIST retry)
+	writePidFile(4242);
+	// then the new pid replaces it with 0600
+	assert.equal(readFileSync(PID_FILE, "utf8"), "4242");
+	assert.equal(statSync(PID_FILE).mode & 0o777, 0o600);
+	rmSync(PID_FILE, { force: true });
+});
+
+test("should require argv[1] to be exactly main.cjs", async () => {
+	const { isMainScriptArgv } = await import("../extensions/electron-manager.ts");
+	const mainScript = join(repoRoot, "extensions", "electron", "main.cjs");
+	// given argv variants, including a Chromium switch and substring lookalikes
+	// when checking the script token
+	// then only an exact first script token passes
+	assert.equal(isMainScriptArgv(["electron", mainScript, "--port=1"]), true);
+	assert.equal(isMainScriptArgv(["electron", "--ozone-platform=x11", mainScript, "--port=1"]), true);
+	assert.equal(isMainScriptArgv(["electron", `${mainScript}.evil`]), false);
+	assert.equal(isMainScriptArgv(["electron", "--x", mainScript]), true);
+	assert.equal(isMainScriptArgv(["electron", "other", mainScript]), false);
+	assert.equal(isMainScriptArgv(["electron", "--arg", mainScript]), true);
+});
+
+test("should drop traversal manifest-entry slugs in fetchPetdexManifest", async () => {
+	const { fetchPetdexManifest } = await import("../extensions/petdex.ts");
+	const originalFetch = globalThis.fetch;
+	globalThis.fetch = (async () =>
+		new Response(
+			JSON.stringify({
+				pets: [
+					{
+						slug: "../evil",
+						displayName: "Evil",
+						spritesheetUrl: "https://x.test/s.png",
+						petJsonUrl: "https://x.test/p.json",
+					},
+					{
+						slug: "ok-pet",
+						displayName: "Ok",
+						spritesheetUrl: "https://x.test/s.png",
+						petJsonUrl: "https://x.test/p.json",
+					},
+				],
+			}),
+			{ status: 200 },
+		)) as typeof fetch;
+	try {
+		// when fetching the manifest
+		// then only the valid slug entry survives
+		assert.deepEqual(
+			(await fetchPetdexManifest()).pets.map((pet) => pet.slug),
+			["ok-pet"],
+		);
+	} finally {
+		globalThis.fetch = originalFetch;
+	}
+});
+
+test("should not write native-cache frames through .. or a symlink", async () => {
+	const { writeCachedNativePet } = await import("../extensions/petdex-native-renderer.ts");
+	const root = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-native-write-"));
+	const outside = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-native-outside-"));
+	const victim = join(outside, "victim.png");
+	writeFileSync(victim, "keep");
+	symlinkSync(victim, join(root, "idle-0.png"));
+	const empty: Record<string, never[]> = {};
+	for (const state of ["idle", "runRight", "runLeft", "wave", "jump", "failed", "waiting", "running", "review"]) {
+		empty[state] = [];
+	}
+	const rendered = {
+		slug: "p",
+		displayName: "P",
+		frameWidth: 1,
+		frameHeight: 1,
+		cacheKey: "h",
+		frames: {
+			...empty,
+			idle: [
+				{ filename: "../victim.png", base64: Buffer.from("x").toString("base64"), width: 1, height: 1 },
+				{ filename: "idle-0.png", base64: Buffer.from("x").toString("base64"), width: 1, height: 1 },
+			],
+		},
+	};
+	try {
+		// when writing the cache manifest
+		writeCachedNativePet(join(root, "frames.json"), rendered as never);
+		// then the victim is untouched and no escaping frame is recorded
+		assert.equal(readFileSync(victim, "utf8"), "keep");
+		assert.deepEqual(JSON.parse(readFileSync(join(root, "frames.json"), "utf8")).frames.idle, []);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+		rmSync(outside, { recursive: true, force: true });
+	}
+});
+
+test("should install a CLI pet with a nested spritesheetPath", async () => {
+	const cliPetsDir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-cli-"));
+	let port = 0;
+	const server = createServer((req, res) => {
+		const base = `http://127.0.0.1:${port}`;
+		if (req.url === "/api/manifest") {
+			res.end(
+				JSON.stringify({
+					pets: [
+						{
+							slug: "../evil",
+							displayName: "Evil",
+							spritesheetUrl: `${base}/sprite.png`,
+							petJsonUrl: `${base}/pet.json`,
+						},
+						{
+							slug: "nested-pet",
+							displayName: "Nested",
+							spritesheetUrl: `${base}/sprite.png`,
+							petJsonUrl: `${base}/pet.json`,
+						},
+					],
+				}),
+			);
+		} else if (req.url === "/pet.json") {
+			res.end(
+				JSON.stringify({
+					id: "nested-pet",
+					displayName: "Nested",
+					description: "x",
+					spritesheetPath: "sub/sprite.png",
+				}),
+			);
+		} else if (req.url === "/sprite.png") {
+			res.end(Buffer.from("sprite"));
+		} else {
+			res.writeHead(404);
+			res.end();
+		}
+	});
+	await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", () => resolveListen()));
+	port = (server.address() as { port: number }).port;
+	try {
+		// when installing via cli.js against the local manifest (async: the
+		// server lives in this process, so a sync spawn would starve it)
+		const result = await new Promise<{ status: number; stderr: string }>((resolveRun, rejectRun) => {
+			const childEnv = { ...process.env };
+			childEnv["PI_POKEPET_PETDEX_DIR"] = cliPetsDir;
+			childEnv["PI_POKEPET_PETDEX_MANIFEST_URL"] = `http://127.0.0.1:${port}/api/manifest`;
+			const child = spawn(process.execPath, [join(repoRoot, "scripts", "cli.js"), "add", "nested-pet"], {
+				env: childEnv,
+			});
+			let stderr = "";
+			child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+			child.on("error", rejectRun);
+			child.on("close", (status) => resolveRun({ status: status ?? 1, stderr }));
+		});
+		// then the nested sprite is created and no traversal dir appears
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(readFileSync(join(cliPetsDir, "nested-pet", "sub", "sprite.png"), "utf8"), "sprite");
+		assert.ok(existsSync(join(cliPetsDir, "nested-pet", "pet.json")));
+		assert.ok(!existsSync(join(dirname(cliPetsDir), "evil")));
+	} finally {
+		server.close();
+		rmSync(cliPetsDir, { recursive: true, force: true });
+	}
 });
 
 test("should reject shell metacharacters in cli.js add slug", () => {
