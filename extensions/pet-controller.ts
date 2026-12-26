@@ -2,7 +2,7 @@
  * Pet behaviour controller: mood, energy, tick, choose, feed.
  */
 
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { basename } from "node:path";
 import { isAwake } from "./awake.ts";
 import { isReducedMotion } from "./colors.ts";
@@ -128,17 +128,10 @@ export function noteEdit(): boolean {
 	return state.editTimes.length >= 4;
 }
 
-function normalizedQueryForCommand(query: string | undefined, limit: number, escaped: string | undefined): string {
-	if (query && escaped !== undefined) return `ps -ax -o pid,comm | grep -i -m ${limit} -F -- '${escaped}'`;
-	return `ps -ax -o pid,comm | head -n ${limit + 1}`;
-}
-
 export function getSystemProcesses(query?: string, limit = 30): { pid: number; name: string }[] {
 	try {
-		// Cap collection at the display limit: pipe through head (or grep -m
-		// for queries) so ps output is never fully materialised.
-		const escaped = query?.replace(/'/g, `'\\''`);
-		const output = execSync(normalizedQueryForCommand(query, limit, escaped), {
+		// Args, not a shell: no pipeline, quoting, or shell injection.
+		const output = execFileSync("ps", ["-ax", "-o", "pid,comm"], {
 			encoding: "utf8",
 			timeout: 2000,
 			maxBuffer: 1024 * 1024,
@@ -159,11 +152,8 @@ export function getSystemProcesses(query?: string, limit = 30): { pid: number; n
 			const fullPath = match[2]!;
 			const name = basename(fullPath);
 
-			if (normalizedQuery) {
-				if (name.toLowerCase().includes(normalizedQuery) || fullPath.toLowerCase().includes(normalizedQuery)) {
-					results.push({ pid, name });
-				}
-			} else {
+			// One lowercase pass over the line covers name and fullPath.
+			if (!normalizedQuery || trimmed.toLowerCase().includes(normalizedQuery)) {
 				results.push({ pid, name });
 			}
 			if (results.length >= limit) break;

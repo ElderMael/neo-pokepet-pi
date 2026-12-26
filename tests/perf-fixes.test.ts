@@ -440,3 +440,23 @@ test("should look up install entries in a slug Map built once", () => {
 	assert.match(gallery, /haystack:.*\.toLowerCase\(\)/);
 	assert.equal((gallery.match(/\.toLowerCase\(\)/g) ?? []).length, 2); // query + one haystack build
 });
+
+test("should lower each process line once and match via execFileSync ps args", async () => {
+	// given: getSystemProcesses source and a case-insensitive query
+	const { getSystemProcesses } = await import("../extensions/pet-controller.ts");
+	const src = readFileSync(join(repoRoot, "extensions/pet-controller.ts"), "utf8");
+	const fn = src.slice(
+		src.indexOf("export function getSystemProcesses"),
+		src.indexOf("export function formatGalleryPet"),
+	);
+	// when: querying with an uppercase needle and a small limit
+	const matches = getSystemProcesses("NODE", 5);
+	// then: only one lowercase per line (plus the query once), matched
+	// against the whole line, and ps runs by args, never a shell pipeline
+	assert.equal((fn.match(/\.toLowerCase\(\)/g) ?? []).length, 2);
+	assert.match(fn, /trimmed\.toLowerCase\(\)\.includes\(normalizedQuery\)/);
+	assert.doesNotMatch(fn, /name\.toLowerCase|fullPath\.toLowerCase|execSync\(|grep|head -n/);
+	assert.match(fn, /execFileSync\("ps", \["-ax", "-o", "pid,comm"\]/);
+	assert.ok(matches.length >= 1 && matches.length <= 5);
+	assert.ok(matches.every((m) => /node/i.test(m.name)));
+});

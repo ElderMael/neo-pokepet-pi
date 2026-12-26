@@ -50,10 +50,12 @@ test("should gate companion scan behind a TTL and cap ps collection", async () =
 	const first = findCompanionPids();
 	const second = findCompanionPids();
 	// when calling again within the TTL
-	// then the cached array is returned, and ps is piped through head/grep -m
+	// then the cached array is returned, and ps runs via execFileSync args,
+	// capped by the results break in JS rather than a head/grep pipeline
 	assert.equal(first, second);
-	assert.match(read("extensions/pet-controller.ts"), /head -n/);
-	assert.match(read("extensions/pet-controller.ts"), /grep -i -m/);
+	assert.match(read("extensions/pet-controller.ts"), /execFileSync\("ps", \["-ax", "-o", "pid,comm"\]/);
+	assert.match(read("extensions/pet-controller.ts"), /if \(results\.length >= limit\) break;/);
+	assert.doesNotMatch(read("extensions/pet-controller.ts"), /head -n|grep -i/);
 });
 
 test("should re-arm the tick on reduced-motion change and fall back to Pikachu", () => {
