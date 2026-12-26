@@ -213,9 +213,16 @@ export function saveState(): void {
 	}
 }
 
+let eventDirReady = false;
+
 export function logEvent(type: string): void {
 	try {
-		mkdirSync(DIR, { recursive: true });
+		// Memoise a successful mkdir: later events skip it, so a
+		// failure leaves the flag unset and the next event retries.
+		if (!eventDirReady) {
+			mkdirSync(DIR, { recursive: true });
+			eventDirReady = true;
+		}
 		try {
 			if (lstatSync(EVENT_FILE).isSymbolicLink()) rmSync(EVENT_FILE, { force: true });
 		} catch {

@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const homeDir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-state-home-"));
 process.env.HOME = homeDir;
@@ -61,6 +64,47 @@ test("should share one energy decay rate for live and saved decay", async () => 
 	assert.ok(Math.abs(decayedEnergy(100, 450) - 99.98) < 1e-9);
 	assert.ok(Math.abs(decayedEnergy(100, 60_000) - (100 - 60_000 * ENERGY_DECAY_PER_MS)) < 1e-9);
 	assert.equal(decayedEnergy(1, 60_000), 0);
+});
+
+test("should memoise a successful mkdir in logEvent, keeping rotation on the size check", () => {
+	// given: logEvent source
+	const src = readFileSync(join(repoRoot, "extensions/state.ts"), "utf8");
+	const fn = src.slice(src.indexOf("export function logEvent"), src.indexOf("export function readEvents"));
+	// when: logging an event
+	// then: mkdirSync runs once, only until its success is memoised,
+	// and rotation still triggers on the >256 KiB size check
+	assert.match(src, /let eventDirReady = false;/);
+	assert.equal((fn.match(/mkdirSync\(DIR/g) ?? []).length, 1);
+	assert.match(fn, /if \(!eventDirReady\) \{\s*mkdirSync\(DIR, \{ recursive: true \}\);\s*eventDirReady = true;/);
+	assert.match(fn, /existsSync\(EVENT_FILE\) && statSync\(EVENT_FILE\)\.size > 262_144/);
+	assert.match(fn, /\.slice\(-1000\)/);
+});
+
+test("should rotate to the last 1000 lines over 256 KiB on logEvent", async () => {
+	// given: an event file over 256 KiB with 3000 lines
+	const mod = await import("../extensions/state.ts");
+	const file = join(agentDir, "pokepet-events.jsonl");
+	const line = (t: number) => `${JSON.stringify({ t, type: "x".repeat(100) })}\n`;
+	writeFileSync(file, Array.from({ length: 3000 }, (_, i) => line(i)).join(""));
+	// when: logging one more event
+	mod.logEvent("edit");
+	// then: only the last 1000 lines survive, plus the new event
+	const lines = readFileSync(file, "utf8").trim().split("\n");
+	assert.equal(lines.length, 1001);
+	assert.equal(JSON.parse(lines[0]!).t, 2000);
+	assert.equal(JSON.parse(lines.at(-1)!).type, "edit");
+});
+
+test("should skip mkdir after a successful logEvent, even if the dir is removed", async () => {
+	// given: one successful logEvent
+	const mod = await import("../extensions/state.ts");
+	mod.logEvent("edit");
+	rmSync(agentDir, { recursive: true, force: true });
+	// when: logging again
+	mod.logEvent("commit");
+	// then: the memoised success means no mkdir recreates the dir
+	assert.equal(existsSync(agentDir), false);
+	mkdirSync(agentDir, { recursive: true }); // restore for later tests
 });
 
 test("should parse event lines per-line, skipping corrupt lines", async () => {
