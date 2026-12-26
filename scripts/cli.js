@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 
+const FETCH_TIMEOUT_MS = 30_000;
 const PETDEX_MANIFEST_URL = process.env.PI_POKEPET_PETDEX_MANIFEST_URL || "https://petdex.crafter.run/api/manifest";
 const PETDEX_PETS_DIR = process.env.PI_POKEPET_PETDEX_DIR || path.join(os.homedir(), ".codex", "pets");
 
@@ -67,7 +68,10 @@ async function main() {
 		// Fetch manifest
 		let manifest = null;
 		try {
-			const res = await fetch(PETDEX_MANIFEST_URL, { headers: { accept: "application/json" } });
+			const res = await fetch(PETDEX_MANIFEST_URL, {
+				headers: { accept: "application/json" },
+				signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+			});
 			if (res.ok) {
 				manifest = await res.json();
 			}
@@ -92,13 +96,13 @@ async function main() {
 		fs.mkdirSync(targetDir, { recursive: true });
 
 		// Download pet.json
-		const petJsonRes = await fetch(entry.petJsonUrl);
+		const petJsonRes = await fetch(entry.petJsonUrl, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
 		if (!petJsonRes.ok) throw new Error(`Failed to download pet.json: ${petJsonRes.status}`);
 		const petJson = await petJsonRes.text();
 		fs.writeFileSync(path.join(targetDir, "pet.json"), petJson);
 
 		// Download spritesheet
-		const spriteRes = await fetch(entry.spritesheetUrl);
+		const spriteRes = await fetch(entry.spritesheetUrl, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
 		if (!spriteRes.ok) throw new Error(`Failed to download spritesheet: ${spriteRes.status}`);
 		const spriteBuffer = Buffer.from(await spriteRes.arrayBuffer());
 

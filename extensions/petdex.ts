@@ -18,6 +18,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, normalize, resolve, sep } from "node:path";
 
+export const FETCH_TIMEOUT_MS = 30_000;
 export const PETDEX_MANIFEST_URL = "https://petdex.crafter.run/api/manifest";
 export const PETDEX_PETS_DIR = process.env.PI_POKEPET_PETDEX_DIR || join(homedir(), ".codex", "pets");
 
@@ -171,7 +172,10 @@ const MANIFEST_CACHE_FILE = process.env.PI_POKEPET_PETDEX_DIR
 export async function fetchPetdexManifest(): Promise<PetdexManifest> {
 	let rawData: unknown;
 	try {
-		const res = await fetch(PETDEX_MANIFEST_URL, { headers: { accept: "application/json" } });
+		const res = await fetch(PETDEX_MANIFEST_URL, {
+			headers: { accept: "application/json" },
+			signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+		});
 		if (!res.ok) throw new Error(`manifest fetch failed (${res.status})`);
 		rawData = (await res.json()) as unknown;
 
@@ -221,7 +225,7 @@ function extFromUrlOrType(url: string, contentType: string | null): ".webp" | ".
 }
 
 async function downloadBytes(url: string): Promise<{ bytes: Buffer; contentType: string | null }> {
-	const res = await fetch(url);
+	const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
 	if (!res.ok) throw new Error(`${basename(new URL(url).pathname) || "asset"} download failed (${res.status})`);
 	return { bytes: Buffer.from(await res.arrayBuffer()), contentType: res.headers.get("content-type") };
 }
@@ -269,13 +273,14 @@ export async function installPetdexPet(slug: string): Promise<PetdexPet> {
 		return pet;
 	}
 
-	const [petJsonRes, spriteRes] = await Promise.all([
-		downloadBytes(entry.petJsonUrl),
-		downloadBytes(entry.spritesheetUrl),
-	]);
+	// Validate pet.json before downloading the spritesheet.
+	const petJsonRes = await downloadBytes(entry.petJsonUrl);
 	let metadata: PetdexMetadata;
+	let validated = false;
 	try {
-		metadata = validatePetJson(JSON.parse(petJsonRes.bytes.toString("utf8")));
+		const parsed = validatePetJson(JSON.parse(petJsonRes.bytes.toString("utf8")));
+		validated = true;
+		metadata = { ...parsed, id: entry.slug, displayName: entry.displayName };
 	} catch {
 		metadata = {
 			id: entry.slug,
@@ -284,9 +289,10 @@ export async function installPetdexPet(slug: string): Promise<PetdexPet> {
 			spritesheetPath: "spritesheet.webp",
 		};
 	}
-
-	const ext = extFromUrlOrType(entry.spritesheetUrl, spriteRes.contentType);
-	metadata = { ...metadata, id: entry.slug, displayName: entry.displayName, spritesheetPath: `spritesheet${ext}` };
+	const spriteRes = await downloadBytes(entry.spritesheetUrl);
+	if (!validated) {
+		metadata = { ...metadata, spritesheetPath: `spritesheet${extFromUrlOrType(entry.spritesheetUrl, spriteRes.contentType)}` };
+	}
 
 	const dir = resolvePetdexPetDir(PETDEX_PETS_DIR, entry.slug);
 	if (!dir) throw new Error(`Invalid manifest pet slug "${entry.slug}"`);
@@ -294,7 +300,10 @@ export async function installPetdexPet(slug: string): Promise<PetdexPet> {
 	rmSync(join(dir, "spritesheet.webp"), { force: true });
 	rmSync(join(dir, "spritesheet.png"), { force: true });
 	writeFileSync(join(dir, "pet.json"), `${JSON.stringify(metadata, null, 2)}\n`);
-	writeFileSync(join(dir, metadata.spritesheetPath), spriteRes.bytes);
+	const spriteDest = resolveContainedPath(dir, metadata.spritesheetPath);
+	if (!spriteDest) throw new Error(`Invalid spritesheetPath "${metadata.spritesheetPath}"`);
+	mkdirSync(dirname(spriteDest), { recursive: true });
+	writeFileSync(spriteDest, spriteRes.bytes);
 
 	const pet = loadLocalPetdexPet(entry.slug);
 	if (!pet) throw new Error(`Installed ${entry.slug}, but local validation failed`);
