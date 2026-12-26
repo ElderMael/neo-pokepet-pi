@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import sharp from "sharp";
+import { clampZoom } from "./config.ts";
 import type { Intent } from "./content.ts";
 import type { Mood } from "./mons.ts";
 import { isValidSlug, type PetdexPet, resolveContainedPath } from "./petdex.ts";
@@ -18,6 +19,7 @@ import {
 	selectPetdexStateForFrame,
 	validateAtlasDimensions,
 } from "./petdex-atlas.ts";
+import type { RenderSize } from "./petdex-renderer.ts";
 import { PETDEX_STATES, pruneCacheDir } from "./petdex-renderer.ts";
 
 export interface NativePetdexFrame {
@@ -33,6 +35,8 @@ export interface NativeRenderedPet {
 	frameWidth: number;
 	frameHeight: number;
 	cacheKey: string;
+	size: RenderSize;
+	zoom: number;
 	frames: Record<PetdexState, NativePetdexFrame[]>;
 }
 
@@ -48,13 +52,16 @@ interface CachedNativePet {
 	frameWidth: number;
 	frameHeight: number;
 	cacheKey: string;
+	size?: RenderSize;
+	zoom?: number;
 	frames: Record<PetdexState, CachedNativeFrame[]>;
 }
 
 const CACHE_DIR = join(homedir(), ".pi", "agent", "pokepet-cache", "petdex-native");
 
-function hashFor(buffer: Buffer): string {
-	return hashAtlas(buffer);
+function hashFor(buffer: Buffer, size: RenderSize, zoom: number): string {
+	// Zoom and preset are hash parts: small@2.0 and large@1.0 differ.
+	return hashAtlas(buffer, size, clampZoom(zoom));
 }
 
 function cacheDir(slug: string, hash: string): string {
@@ -110,7 +117,7 @@ export function readCachedNativePet(path: string): NativeRenderedPet | undefined
 				});
 			}
 		}
-		return { ...cached, frames };
+		return { ...cached, size: cached.size ?? "small", zoom: cached.zoom ?? 1.0, frames };
 	} catch {
 		return undefined;
 	}
@@ -141,6 +148,8 @@ export function writeCachedNativePet(path: string, rendered: NativeRenderedPet):
 			frameWidth: rendered.frameWidth,
 			frameHeight: rendered.frameHeight,
 			cacheKey: rendered.cacheKey,
+			size: rendered.size,
+			zoom: rendered.zoom,
 			frames: cachedFrames,
 		};
 		writeFileSync(path, JSON.stringify(cached));
@@ -150,9 +159,13 @@ export function writeCachedNativePet(path: string, rendered: NativeRenderedPet):
 	}
 }
 
-export async function prepareNativePetdexPet(pet: PetdexPet): Promise<NativeRenderedPet> {
+export async function prepareNativePetdexPet(
+	pet: PetdexPet,
+	size: RenderSize = "small",
+	zoom = 1.0,
+): Promise<NativeRenderedPet> {
 	const buffer = readFileSync(pet.spritesheetPath);
-	const hash = hashFor(buffer);
+	const hash = hashFor(buffer, size, zoom);
 	const path = cacheManifestPath(pet.slug, hash);
 	const cached = readCachedNativePet(path);
 	if (cached) return cached;
@@ -177,6 +190,8 @@ export async function prepareNativePetdexPet(pet: PetdexPet): Promise<NativeRend
 		frameWidth,
 		frameHeight,
 		cacheKey: hash,
+		size,
+		zoom: clampZoom(zoom),
 		frames,
 	};
 	writeCachedNativePet(path, rendered);

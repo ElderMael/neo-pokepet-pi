@@ -32,7 +32,7 @@ test("should fall back per-field, not whole-file, on invalid values", async () =
 	// then only the invalid fields fall back; unknown keys are ignored
 	assert.equal(config.feed.amount, 30);
 	assert.equal(config.bars.cells.energy, 9);
-	assert.equal(config.zoom, 1.0);
+	assert.equal(config.zoom, 2.0); // 99 clamps to 2.0
 	assert.equal("unknownKey" in config, false);
 });
 
@@ -207,7 +207,7 @@ test("should bound cells, glyphs, messages and zoom step in resolveConfig", asyn
 		bars: { cells: { energy: 33, h5: 6 }, glyphs: { filled: "xxxxx", empty: "░" } },
 		messages: { pets: { pikachu: { mood: { idle: ["x".repeat(201)] }, workingVoices: ["ok"] } } },
 		dialog: { placement: "sideways", position: "left" },
-		zoom: 1.05,
+		zoom: 1.55,
 		customBars: [{ id: "a", label: "A", source: "h5", cells: 99 }],
 	});
 	// when resolving
@@ -220,10 +220,12 @@ test("should bound cells, glyphs, messages and zoom step in resolveConfig", asyn
 	assert.deepEqual(config.messages.pets.pikachu?.workingVoices, ["ok"]);
 	assert.equal(config.dialog.placement, "belowEditor");
 	assert.equal(config.dialog.position, "left");
-	assert.equal(config.zoom, 1.0);
+	assert.equal(config.zoom, 1.6); // 1.55 snaps to the 0.1 step
 	assert.deepEqual(config.customBars, [{ id: "a", label: "A", source: "h5" }]);
 	assert.equal(resolveConfig({ zoom: 1.5 }).zoom, 1.5);
 	assert.equal(resolveConfig({ zoom: 0.5 }).zoom, 0.5);
 	assert.equal(resolveConfig({ zoom: 2.0 }).zoom, 2.0);
-	assert.equal(resolveConfig({ zoom: 2.1 }).zoom, 1.0);
+	assert.equal(resolveConfig({ zoom: 2.1 }).zoom, 2.0);
+	assert.equal(resolveConfig({ zoom: 0.1 }).zoom, 0.5);
+	assert.equal(resolveConfig({ zoom: "1.5" }).zoom, 1.0);
 });

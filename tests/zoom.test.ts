@@ -167,3 +167,193 @@ test("should set zoom via /pet zoom, clamp and persist", async () => {
 	assert.equal(notified.at(-1)?.level, "error");
 	assert.equal(notified.at(-2)?.level, "info");
 });
+
+test("should clamp zoom in loadConfig, not fall back to 1.0", async () => {
+	// given a config file with out-of-range or off-step zoom
+	const { loadConfig, clearConfigCache } = await import("../extensions/config.ts");
+	// when loading each value
+	for (const [raw, expected] of [
+		[3, 2.0],
+		[1.55, 1.6],
+		[0.1, 0.5],
+		[-1, 0.5],
+		[2.1, 2.0],
+	] as const) {
+		writeConfig({ zoom: raw });
+		clearConfigCache(configFile);
+		// then loadConfig clamps and snaps to the 0.1 step
+		assert.equal(loadConfig(configFile).zoom, expected, `zoom ${raw}`);
+	}
+});
+
+test("should parse raw zoom numbers without clamping", async () => {
+	// given zoom argument strings
+	const { parseZoom } = await import("../extensions/config.ts");
+	// when parsing
+	// then numbers pass through raw and non-numbers are null
+	assert.equal(parseZoom(" 1.55 "), 1.55);
+	assert.equal(parseZoom("3"), 3);
+	assert.equal(parseZoom("-1"), -1);
+	assert.equal(parseZoom("1."), null);
+	assert.equal(parseZoom(".5"), null);
+	assert.equal(parseZoom("1e1"), null);
+	assert.equal(parseZoom("1.5x"), null);
+});
+
+test("should clamp and snap via /pet zoom, bare zoom errors without writing", async () => {
+	// given a captured command context
+	const { handlePetCommand } = await import("../extensions/commands.ts");
+	const notified: { msg: string; level: string }[] = [];
+	const ctx = {
+		// biome-ignore lint/style/useNamingConvention: ExtensionContext shape
+		hasUI: true,
+		ui: {
+			notify: (msg: string, level: string) => notified.push({ msg, level }),
+			setWidget: () => {},
+		},
+	} as never;
+	writeConfig({ feed: { amount: 42 } });
+	// when handling zoom 1.55, then 0.1, then -1, then bare zoom
+	await handlePetCommand("zoom 1.55", ctx);
+	assert.equal(JSON.parse(readFileSync(configFile, "utf8")).zoom, 1.6);
+	await handlePetCommand("zoom 0.1", ctx);
+	assert.equal(JSON.parse(readFileSync(configFile, "utf8")).zoom, 0.5);
+	await handlePetCommand("zoom -1", ctx);
+	assert.equal(JSON.parse(readFileSync(configFile, "utf8")).zoom, 0.5);
+	await handlePetCommand("zoom", ctx);
+	assert.equal(JSON.parse(readFileSync(configFile, "utf8")).zoom, 0.5);
+	assert.equal(notified.at(-1)?.level, "error");
+});
+
+test("should validate readCachedPet zoom, size, bounds and frames", async () => {
+	// given a valid cached pet file, then one mutated field at a time
+	const { readCachedPet, PETDEX_STATES, PETDEX_FRAME_COUNTS } = await import("../extensions/petdex-renderer.ts");
+	const dir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-zoom-cache-"));
+	const valid = {
+		slug: "p",
+		displayName: "P",
+		size: "small",
+		maxColumns: 72,
+		maxRows: 5,
+		zoom: 1.0,
+		frames: Object.fromEntries(PETDEX_STATES.map((s) => [s, [["x"]]])),
+	};
+	const write = (name: string, value: unknown) => {
+		const path = join(dir, name);
+		writeFileSync(path, JSON.stringify(value));
+		return path;
+	};
+	try {
+		// when reading the valid cache
+		assert.ok(readCachedPet(write("ok.json", valid)));
+		// then each bad field is rejected
+		assert.equal(readCachedPet(write("size.json", { ...valid, size: "huge" })), undefined);
+		assert.equal(readCachedPet(write("zoom-step.json", { ...valid, zoom: 1.05 })), undefined);
+		assert.equal(readCachedPet(write("zoom-high.json", { ...valid, zoom: 3 })), undefined);
+		assert.equal(readCachedPet(write("zoom-low.json", { ...valid, zoom: 0.4 })), undefined);
+		assert.equal(readCachedPet(write("zoom-missing.json", { ...valid, zoom: undefined })), undefined);
+		assert.equal(readCachedPet(write("cols-high.json", { ...valid, maxColumns: 73 })), undefined);
+		assert.equal(readCachedPet(write("cols-low.json", { ...valid, maxColumns: 11 })), undefined);
+		assert.equal(readCachedPet(write("cols-frac.json", { ...valid, maxColumns: 72.5 })), undefined);
+		assert.equal(readCachedPet(write("rows-high.json", { ...valid, maxRows: 15 })), undefined);
+		assert.equal(readCachedPet(write("rows-low.json", { ...valid, maxRows: 1 })), undefined);
+		const tooMany = Array.from({ length: PETDEX_FRAME_COUNTS.idle + 1 }, () => ["x"]);
+		assert.equal(
+			readCachedPet(write("frames-many.json", { ...valid, frames: { ...valid.frames, idle: tooMany } })),
+			undefined,
+		);
+		assert.equal(
+			readCachedPet(
+				write("frame-long.json", { ...valid, frames: { ...valid.frames, idle: [["x", "x", "x", "x", "x", "x"]] } }),
+			),
+			undefined,
+		);
+		assert.equal(
+			readCachedPet(write("frame-extra.json", { ...valid, frames: { ...valid.frames, bogus: [["x"]] } })),
+			undefined,
+		);
+		const missing = { ...valid.frames };
+		delete (missing as Record<string, unknown>).idle;
+		assert.equal(readCachedPet(write("frame-missing.json", { ...valid, frames: missing })), undefined);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("should key the native disk cache by preset and zoom", async () => {
+	// given a 72×81 atlas
+	const { prepareNativePetdexPet } = await import("../extensions/petdex-native-renderer.ts");
+	const dir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-zoom-native-"));
+	const spritePath = join(dir, "spritesheet.png");
+	await sharp({ create: { width: 72, height: 81, channels: 4, background: { r: 0, g: 0, b: 255, alpha: 1 } } })
+		.png()
+		.toFile(spritePath);
+	const pet = {
+		slug: "zoom-native",
+		dir,
+		metadata: { id: "zoom-native", displayName: "Zoom", description: "x", spritesheetPath: "spritesheet.png" },
+		spritesheetPath: spritePath,
+	} as never;
+	try {
+		// when preparing small@1.0, small@2.0, large@1.0 and large@2.0
+		const smallOne = await prepareNativePetdexPet(pet, "small", 1.0);
+		const smallTwo = await prepareNativePetdexPet(pet, "small", 2.0);
+		const largeOne = await prepareNativePetdexPet(pet, "large", 1.0);
+		const largeTwo = await prepareNativePetdexPet(pet, "large", 2.0);
+		const again = await prepareNativePetdexPet(pet, "small", 1.0);
+		// then each preset×zoom has its own cache key, and repeats hit it
+		assert.equal(smallOne.size, "small");
+		assert.equal(smallOne.zoom, 1.0);
+		assert.equal(again.cacheKey, smallOne.cacheKey);
+		assert.notEqual(smallTwo.cacheKey, smallOne.cacheKey);
+		assert.notEqual(largeOne.cacheKey, smallOne.cacheKey);
+		assert.notEqual(largeTwo.cacheKey, largeOne.cacheKey);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("should invalidate terminal-sprite prepare when zoom changes", async () => {
+	// given a local Petdex pet and trueColor-only capabilities
+	process.env.PI_POKEPET_PETDEX_DIR = join(homeDir, ".codex", "pets");
+	const { prepareTerminalSprite, terminalSprite, resetTerminalSprite } = await import(
+		"../extensions/terminal-sprite.ts"
+	);
+	const { setNativeImageCapabilitiesForTests } = await import("../extensions/petdex-widget.ts");
+	const { state } = await import("../extensions/state.ts");
+	const { clearConfigCache } = await import("../extensions/config.ts");
+	const petDir = join(homeDir, ".codex", "pets", "zoom-sprite");
+	mkdirSync(petDir, { recursive: true });
+	writeFileSync(
+		join(petDir, "pet.json"),
+		JSON.stringify({ id: "zoom-sprite", displayName: "Zoom", description: "x", spritesheetPath: "spritesheet.png" }),
+	);
+	await sharp({ create: { width: 72, height: 81, channels: 4, background: { r: 255, g: 0, b: 0, alpha: 1 } } })
+		.png()
+		.toFile(join(petDir, "spritesheet.png"));
+	setNativeImageCapabilitiesForTests({ images: null, trueColor: true, hyperlinks: true });
+	state.style = "terminal";
+	state.imagePetSlug = "zoom-sprite";
+	state.size = "small";
+	resetTerminalSprite();
+	// when preparing at zoom 1.0, then 2.0, then 2.0 again
+	writeConfig({ zoom: 1.0 });
+	clearConfigCache(configFile);
+	await prepareTerminalSprite();
+	const firstKey = terminalSprite.petKey;
+	assert.equal(firstKey?.zoom, 1.0);
+	assert.equal(terminalSprite.ansiPet?.maxRows, 5);
+	writeConfig({ zoom: 2.0 });
+	clearConfigCache(configFile);
+	await prepareTerminalSprite();
+	// then the second prepare re-renders at the new zoom
+	assert.equal(terminalSprite.petKey?.zoom, 2.0);
+	assert.equal(terminalSprite.ansiPet?.maxRows, 10);
+	assert.notEqual(terminalSprite.ansiPet, undefined);
+	const secondKey = terminalSprite.petKey;
+	await prepareTerminalSprite();
+	// then an unchanged zoom keeps the same petKey object (early return)
+	assert.equal(terminalSprite.petKey, secondKey);
+	assert.notEqual(secondKey, firstKey);
+	state.style = "ascii";
+});

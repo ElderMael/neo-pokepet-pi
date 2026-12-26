@@ -86,7 +86,7 @@ export async function prepareTerminalSprite(): Promise<void> {
 			) {
 				terminalSprite.nativePet = terminalSprite.decodedNativePet;
 			} else {
-				terminalSprite.nativePet = await prepareNativePetdexPet(pet);
+				terminalSprite.nativePet = await prepareNativePetdexPet(pet, size, zoom);
 				terminalSprite.decodedNativePet = terminalSprite.nativePet;
 				terminalSprite.decodedKey = { slug: pet.slug, size, cols, fingerprint, zoom };
 			}

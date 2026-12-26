@@ -319,13 +319,8 @@ export function resolveConfig(raw: unknown): PokepetConfig {
 			config.dialog.position = raw.dialog.position;
 	}
 
-	if (
-		isFiniteNumber(raw.zoom) &&
-		raw.zoom >= 0.5 &&
-		raw.zoom <= 2.0 &&
-		Math.abs(raw.zoom * 10 - Math.round(raw.zoom * 10)) < 1e-9
-	)
-		config.zoom = raw.zoom;
+	// Clamp, do not reject: 3 → 2.0, 1.55 → 1.6, 0.1 → 0.5.
+	if (isFiniteNumber(raw.zoom)) config.zoom = clampZoom(raw.zoom);
 
 	if (Array.isArray(raw.customBars)) {
 		for (const entry of raw.customBars.slice(0, MAX_CUSTOM_BARS)) {

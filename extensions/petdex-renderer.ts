@@ -10,13 +10,14 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync,
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
-import { clampZoom } from "./config.ts";
+import { clampZoom, MAX_ZOOM, MIN_ZOOM } from "./config.ts";
 import type { Intent } from "./content.ts";
 import type { Mood } from "./mons.ts";
 import type { PetdexPet } from "./petdex.ts";
 import {
 	hashAtlas,
 	iterateAtlasFrames,
+	PETDEX_FRAME_COUNTS,
 	PETDEX_STATES,
 	type PetdexState,
 	selectPetdexStateForFrame,
@@ -246,6 +247,10 @@ function sliceRaw(
 	return out;
 }
 
+/** Disk-cache bounds: widgetColumns() caps at 72; maxRowsForSize() caps at 14. */
+export const MAX_CACHED_COLUMNS = 72;
+export const MAX_CACHED_ROWS = 14;
+
 export function readCachedPet(path: string): RenderedPet | undefined {
 	try {
 		if (!existsSync(path)) return undefined;
@@ -253,19 +258,35 @@ export function readCachedPet(path: string): RenderedPet | undefined {
 		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
 		const p = parsed as Record<string, unknown>;
 		if (typeof p.slug !== "string" || typeof p.displayName !== "string") return undefined;
-		for (const k of ["size", "maxColumns", "maxRows"])
-			if (typeof p[k] !== "string" && typeof p[k] !== "number") return undefined;
-		if (typeof p.maxColumns !== "number" || !Number.isFinite(p.maxColumns) || p.maxColumns <= 0) return undefined;
-		if (typeof p.maxRows !== "number" || !Number.isFinite(p.maxRows) || p.maxRows <= 0) return undefined;
-		if (p.zoom !== undefined && (typeof p.zoom !== "number" || !Number.isFinite(p.zoom) || p.zoom <= 0))
+		if (p.size !== "small" && p.size !== "large") return undefined;
+		if (
+			typeof p.maxColumns !== "number" ||
+			!Number.isInteger(p.maxColumns) ||
+			p.maxColumns < 12 ||
+			p.maxColumns > MAX_CACHED_COLUMNS
+		)
+			return undefined;
+		if (typeof p.maxRows !== "number" || !Number.isInteger(p.maxRows) || p.maxRows < 2 || p.maxRows > MAX_CACHED_ROWS)
+			return undefined;
+		if (
+			typeof p.zoom !== "number" ||
+			!Number.isFinite(p.zoom) ||
+			p.zoom < MIN_ZOOM ||
+			p.zoom > MAX_ZOOM ||
+			Math.abs(p.zoom * 10 - Math.round(p.zoom * 10)) >= 1e-9
+		)
 			return undefined;
 		if (!p.frames || typeof p.frames !== "object" || Array.isArray(p.frames)) return undefined;
-		for (const lines of Object.values(p.frames as Record<string, unknown>)) {
-			if (!Array.isArray(lines)) return undefined;
+		const frames = p.frames as Record<string, unknown>;
+		for (const state of PETDEX_STATES) {
+			const lines = frames[state];
+			if (!Array.isArray(lines) || lines.length > PETDEX_FRAME_COUNTS[state]) return undefined;
 			for (const frame of lines) {
-				if (!Array.isArray(frame) || !frame.every((l) => typeof l === "string")) return undefined;
+				if (!Array.isArray(frame) || frame.length > p.maxRows || !frame.every((l) => typeof l === "string"))
+					return undefined;
 			}
 		}
+		for (const key of Object.keys(frames)) if (!PETDEX_STATES.includes(key as never)) return undefined;
 		return parsed as RenderedPet;
 	} catch {
 		return undefined;

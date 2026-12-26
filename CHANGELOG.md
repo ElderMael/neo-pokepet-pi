@@ -38,6 +38,14 @@
 
 # Changelog
 
+## Unreleased - S5 fixes
+
+- `loadConfig` clamps `zoom` to `0.5`–`2.0` step `0.1`
+  (`3` → `2.0`, `1.55` → `1.6`, `0.1` → `0.5`) instead of
+  falling back to `1.0`. The native disk-cache key now
+  includes preset and zoom, and `readCachedPet` validates
+  zoom, the size enum and bounded columns/rows/frames.
+
 ## 0.2.18 - S5: numeric zoom on presets
 
 - Kept `small`/`large` presets and added `zoom`
