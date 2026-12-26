@@ -185,6 +185,7 @@ export function render(): void {
 	// ASCII path
 	// Cheap signature: the frame only changes every 3rd tick, so skip
 	// building frame/status/meter on the other two.
+	const usage = getUsageWindows();
 	const cheapSignature = [
 		state.mood,
 		Math.floor(state.frameIdx / 3),
@@ -196,6 +197,11 @@ export function render(): void {
 		state.asciiPetKey,
 		state.nick,
 		state.style,
+		state.imagePetSlug,
+		state.cap5h,
+		state.capWeek,
+		usage.h5.tokens,
+		usage.week.tokens,
 		maxColumns,
 	].join("\n");
 	if (cheapSignature === lastCheapSignature) return;

@@ -244,17 +244,13 @@ export function findCompanionPids(force = false): number[] {
 		lastCompanionPids = [];
 		return lastCompanionPids;
 	}
-	// Trust the PID file first: one liveness check plus one argv read, no
-	// `/proc` scan. Only a stale, recycled, or wrong-port PID falls through
-	// to the full scan below.
+	// PID-file fast path: seed the result, then still scan and merge so a
+	// second companion on the port is not missed.
 	const pid = readPidFile();
-	if (pid !== null && pid !== process.pid && isProcessAlive(pid) && isCompanionOnPort(pid)) {
-		lastCompanionScan = Date.now();
-		lastCompanionPids = [pid];
-		return lastCompanionPids;
-	}
+	const seeded = pid !== null && pid !== process.pid && isProcessAlive(pid) && isCompanionOnPort(pid) ? pid : null;
 	const portArg = `--port=${serverPort}`;
 	const pids: number[] = [];
+	if (seeded !== null) pids.push(seeded);
 	try {
 		if (process.platform === "linux") {
 			for (const entry of readdirSync("/proc")) {
@@ -290,7 +286,7 @@ export function findCompanionPids(force = false): number[] {
 		/* best-effort */
 	}
 	lastCompanionScan = Date.now();
-	lastCompanionPids = pids;
+	lastCompanionPids = [...new Set(pids)];
 	return pids;
 }
 
@@ -362,13 +358,17 @@ export function broadcastState(): void {
 	// Fingerprint only the fields that can change the payload before
 	// serialising: frameIdx ticks every 180 ms, so serialising first
 	// would never dedup. getSerializedState() omits frameIdx.
+	const payload = getSerializedState();
 	const fingerprint = JSON.stringify({
-		slug: state.imagePetSlug,
-		mood: state.mood,
-		message: state.message,
-		energy: state.energy,
-		nick: state.nick,
-		lastIntent: state.lastIntent,
+		slug: payload.slug,
+		displayName: payload.displayName,
+		description: payload.description,
+		mood: payload.mood,
+		message: payload.message,
+		energy: payload.energy,
+		nick: payload.nick,
+		lastIntent: payload.lastIntent,
+		personality: payload.personality,
 	});
 	if (fingerprint === lastBroadcastFingerprint) return;
 	lastBroadcastFingerprint = fingerprint;

@@ -18,6 +18,7 @@
 import { closeSync, type Dirent, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 
 const SESSIONS_DIR = process.env.PI_POKEPET_SESSIONS_DIR || join(homedir(), ".pi", "agent", "sessions");
 const FIVE_HOURS_MS = 5 * 3600 * 1000;
@@ -83,7 +84,7 @@ interface ParsedEntry {
 	tokens: number;
 	cost: number;
 }
-const fileCache = new Map<string, { mtimeMs: number; size: number; entries: ParsedEntry[] }>();
+const fileCache = new Map<string, { mtimeMs: number; size: number; cutoff: number; entries: ParsedEntry[] }>();
 
 /** Read lines in 1 MiB chunks so arbitrarily large session files are parsed
  * instead of dropped, without materialising the whole file at once. */
@@ -91,19 +92,26 @@ function* readLinesChunked(file: string): Generator<string> {
 	const fd = openSync(file, "r");
 	try {
 		const chunk = Buffer.alloc(1024 * 1024);
+		const decoder = new StringDecoder("utf8");
 		let buf = "";
 		let start = 0;
 		for (;;) {
 			const n = readSync(fd, chunk, 0, chunk.length, null);
 			if (n === 0) break;
-			buf += chunk.subarray(0, n).toString("utf8");
+			buf += decoder.write(chunk.subarray(0, n));
 			let nl = buf.indexOf("\n", start);
 			while (nl !== -1) {
 				yield buf.slice(start, nl);
 				start = nl + 1;
 				nl = buf.indexOf("\n", start);
 			}
+			// Drop the consumed prefix so buf stays bounded.
+			if (start > 0 && start >= buf.length / 2) {
+				buf = buf.slice(start);
+				start = 0;
+			}
 		}
+		buf += decoder.end();
 		if (start < buf.length) yield buf.slice(start);
 	} finally {
 		closeSync(fd);
@@ -112,14 +120,15 @@ function* readLinesChunked(file: string): Generator<string> {
 
 export function parseFile(file: string, now: number): ParsedEntry[] {
 	const stat = statSync(file);
+	const cutoff = now - WEEK_MS;
 	const hit = fileCache.get(file);
 	if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) {
 		// Refresh LRU position so recently used files survive eviction.
 		fileCache.delete(file);
 		fileCache.set(file, hit);
-		return hit.entries;
+		// Re-filter by the moved cutoff; stored entries may predate it.
+		return hit.entries.filter((e) => e.t >= cutoff);
 	}
-	const cutoff = now - WEEK_MS;
 	const entries: ParsedEntry[] = [];
 	for (const line of readLinesChunked(file)) {
 		if (!line.includes('"usage"')) continue;
@@ -134,7 +143,7 @@ export function parseFile(file: string, now: number): ParsedEntry[] {
 		} catch {}
 	}
 	while (fileCache.size >= MAX_FILE_CACHE) fileCache.delete(fileCache.keys().next().value!);
-	fileCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, entries });
+	fileCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, cutoff, entries });
 	return entries;
 }
 

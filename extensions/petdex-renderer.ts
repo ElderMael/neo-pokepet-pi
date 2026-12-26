@@ -48,7 +48,6 @@ export function pruneCacheDir(dir: string, maxAgeMs = 7 * 86_400_000, maxEntries
 	// Timestamp-guard: each cache dir is walked at most once per minute,
 	// however often a write calls this; the walk itself is O(cache).
 	if (now - (lastPruneAt.get(dir) ?? -Infinity) < PRUNE_INTERVAL_MS) return;
-	lastPruneAt.set(dir, now);
 	try {
 		const files: { path: string; mtime: number }[] = [];
 		const walk = (d: string): void => {
@@ -66,8 +65,10 @@ export function pruneCacheDir(dir: string, maxAgeMs = 7 * 86_400_000, maxEntries
 			for (const f of fresh.slice(0, fresh.length - maxEntries)) unlinkSync(f.path);
 		}
 	} catch {
-		/* best-effort */
+		/* best-effort: failed walk, so retry next call */
+		return;
 	}
+	lastPruneAt.set(dir, now);
 }
 const RESET = "\x1b[0m";
 const ESC = String.fromCharCode(27);

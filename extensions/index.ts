@@ -98,9 +98,7 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 					if (ms !== lastTickMs) {
 						lastTickMs = ms;
 						armTick();
-						// One-shot: stop polling forever after the first re-arm.
-						clearInterval(runtime.motionWatchdog!);
-						runtime.motionWatchdog = null;
+						// Keep polling: a later flip re-arms again.
 					}
 				}, 1000);
 			}

@@ -293,6 +293,29 @@ function isManifestCacheFresh(): boolean {
 	}
 }
 
+let manifestMemo: { mtimeMs: number; size: number; data: PetdexManifest } | undefined;
+
+/** Memoise a fresh cache read by stat fingerprint: re-read/re-parse only
+ * when mtime or size changes. */
+function memoisedManifestCache(): PetdexManifest | undefined {
+	try {
+		const { mtimeMs, size } = statSync(MANIFEST_CACHE_FILE);
+		if (manifestMemo && manifestMemo.mtimeMs === mtimeMs && manifestMemo.size === size) return manifestMemo.data;
+	} catch {
+		/* fall through */
+	}
+	const cached = readManifestCache();
+	if (cached) {
+		try {
+			const { mtimeMs, size } = statSync(MANIFEST_CACHE_FILE);
+			manifestMemo = { mtimeMs, size, data: cached };
+		} catch {
+			/* ignore */
+		}
+	}
+	return cached;
+}
+
 function readManifestCache(): PetdexManifest | undefined {
 	try {
 		return normalizeManifest(JSON.parse(readFileSync(MANIFEST_CACHE_FILE, "utf8")) as unknown);
@@ -304,7 +327,7 @@ function readManifestCache(): PetdexManifest | undefined {
 export async function fetchPetdexManifest(): Promise<PetdexManifest> {
 	// Cache first: a fresh file avoids the network entirely.
 	if (isManifestCacheFresh()) {
-		const cached = readManifestCache();
+		const cached = memoisedManifestCache();
 		if (cached) return cached;
 	}
 	let rawData: unknown;
@@ -324,7 +347,7 @@ export async function fetchPetdexManifest(): Promise<PetdexManifest> {
 			// ignore cache write errors
 		}
 	} catch (err) {
-		const cached = readManifestCache();
+		const cached = memoisedManifestCache();
 		if (cached) return cached;
 		throw err;
 	}
@@ -352,8 +375,7 @@ async function downloadBytes(
 export async function installPetdexPet(slug: string): Promise<PetdexPet> {
 	if (!isValidSlug(slug)) throw new Error(`Invalid pet slug "${slug}"`);
 	const manifest = await fetchPetdexManifest();
-	const bySlug = new Map(manifest.pets.map((pet) => [pet.slug, pet]));
-	const entry = bySlug.get(slug);
+	const entry = manifest.pets.find((pet) => pet.slug === slug);
 	if (!entry) {
 		console.log(
 			`[neo-pokepet-pi] Pet "${slug}" not found in Petdex manifest. Trying community CLI install via npx codex-pets...`,

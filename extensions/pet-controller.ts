@@ -136,13 +136,16 @@ export function getSystemProcesses(query?: string, limit = 30): { pid: number; n
 			timeout: 2000,
 			maxBuffer: 1024 * 1024,
 		});
-		const lines = output.split("\n").slice(1); // skip header
 		const results: { pid: number; name: string }[] = [];
 		const normalizedQuery = query?.toLowerCase();
-
-		for (const line of lines) {
+		// Lazy line iteration: stop at limit without materialising the rest.
+		let offset = 0;
+		while (offset <= output.length && results.length < limit) {
+			const nl = output.indexOf("\n", offset);
+			const line = nl === -1 ? output.slice(offset) : output.slice(offset, nl);
+			offset = nl === -1 ? output.length + 1 : nl + 1;
 			const trimmed = line.trim();
-			if (!trimmed) continue;
+			if (!trimmed || !/^\d/.test(trimmed)) continue; // header / blank
 
 			// split by first whitespace to get PID and Command Path
 			const match = trimmed.match(/^(\d+)\s+(.+)$/);

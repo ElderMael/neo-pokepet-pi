@@ -28,6 +28,21 @@ export async function prepareTerminalSprite(): Promise<void> {
 	runtime.activeImagePet = pet;
 	const cols = widgetColumns();
 	const size = state.size;
+	// Decoded memo first: it is reachable when nativePet was cleared
+	// externally but the decoded pet survived.
+	if (
+		!terminalSprite.nativePet &&
+		terminalSprite.decodedNativePet &&
+		terminalSprite.decodedKey?.slug === pet.slug &&
+		terminalSprite.decodedKey.size === size &&
+		terminalSprite.decodedKey.cols === cols &&
+		supportsNativeImagePets()
+	) {
+		terminalSprite.nativePet = terminalSprite.decodedNativePet;
+		terminalSprite.ansiPet = undefined;
+		terminalSprite.unsupported = false;
+		return;
+	}
 	const ready = terminalSprite.nativePet || terminalSprite.ansiPet || terminalSprite.unsupported;
 	if (
 		ready &&

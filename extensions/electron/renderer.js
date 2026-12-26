@@ -52,6 +52,8 @@ function refreshReducedMotion() {
 	isReducedMotion = reducedMotion();
 }
 window.addEventListener("resize", refreshReducedMotion);
+// Also refresh on OS preference change, not just resize.
+window.matchMedia?.("(prefers-reduced-motion: reduce)").addEventListener?.("change", refreshReducedMotion);
 // Scale pet to window size instead of a fixed 80px; recompute on resize
 // and size the canvas bitmap to match the CSS size (not a fixed 64x64).
 function updatePetSize() {
@@ -147,9 +149,10 @@ function showBubble(text, duration = 5000) {
 	speechBubbleEl.classList.remove("error");
 
 	let finalDuration = duration;
-	// One scan: "failed" wins over complete/passed.
+	// Failed wins over complete/passed anywhere in the text.
+	const failed = /(?:Build|Tests) failed/.test(text);
 	const outcome = /(?:Build|Tests) (complete|passed|failed)/.exec(text);
-	if (outcome?.[1] === "failed") {
+	if (failed || outcome?.[1] === "failed") {
 		speechBubbleEl.classList.add("error");
 		finalDuration = 7000;
 	} else if (outcome) {
@@ -404,9 +407,9 @@ function animate(timestamp) {
 	if (roundedPosX !== lastAppliedPosX || roundedTranslateY !== lastAppliedTranslateY) {
 		lastAppliedPosX = roundedPosX;
 		lastAppliedTranslateY = roundedTranslateY;
-		let transformStr = `translateX(${posX - 60}px)`;
-		if (translateY !== 0) {
-			transformStr += ` translateY(${translateY}px)`;
+		let transformStr = `translateX(${roundedPosX - 60}px)`;
+		if (roundedTranslateY !== 0) {
+			transformStr += ` translateY(${roundedTranslateY}px)`;
 		}
 		petContainer.style.transform = transformStr;
 	}

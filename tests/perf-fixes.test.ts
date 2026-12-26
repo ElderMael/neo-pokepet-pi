@@ -89,9 +89,10 @@ test("should fingerprint broadcastState from slug/mood/message/energy/nick/lastI
 	);
 	// when broadcasting
 	// then the fingerprint is taken before serialising and frameIdx is off the wire
+	assert.match(broadcast, /const payload = getSerializedState\(\);/);
 	assert.match(
 		broadcast,
-		/const fingerprint = JSON\.stringify\(\{[\s\S]*?slug: state\.imagePetSlug,[\s\S]*?mood: state\.mood,[\s\S]*?message: state\.message,[\s\S]*?energy: state\.energy,[\s\S]*?nick: state\.nick,[\s\S]*?lastIntent: state\.lastIntent/,
+		/displayName: payload\.displayName,[\s\S]*?description: payload\.description,[\s\S]*?personality: payload\.personality/,
 	);
 	assert.match(broadcast, /if \(fingerprint === lastBroadcastFingerprint\) return;/);
 	assert.doesNotMatch(serialized, /frameIdx/);
@@ -141,7 +142,8 @@ test("should trust PID file + isProcessAlive before scanning /proc in findCompan
 	assert.ok(fn.indexOf("readPidFile()") < fn.indexOf("isProcessAlive(pid)"));
 	assert.ok(fn.indexOf("isProcessAlive(pid)") < fn.indexOf('readdirSync("/proc")'));
 	assert.match(fn, /isProcessAlive\(pid\) && isCompanionOnPort\(pid\)/);
-	assert.match(fn, /lastCompanionPids = \[pid\];/);
+	assert.match(fn, /if \(seeded !== null\) pids\.push\(seeded\);/);
+	assert.doesNotMatch(fn, /lastCompanionPids = \[pid\];/);
 	// and the scan is only the fallback for a stale/missing/wrong-port PID
 	assert.match(src, /function isCompanionOnPort[\s\S]*?--port=\$\{serverPort\}[\s\S]*?--type=/);
 });
@@ -154,6 +156,7 @@ test("should hoist reducedMotion to load/resize and guard style.transform on rou
 	// then it is read once at load and refreshed on resize, never per frame
 	assert.match(src, /let isReducedMotion = reducedMotion\(\);/);
 	assert.match(src, /window\.addEventListener\("resize", refreshReducedMotion\)/);
+	assert.match(src, /addEventListener\?\.\("change", refreshReducedMotion\)/);
 	assert.match(animate, /if \(isReducedMotion\) frameDuration \*= 2;/);
 	assert.doesNotMatch(animate, /reducedMotion\(\)/);
 	// and style.transform is only written when the rounded position changes
@@ -311,7 +314,7 @@ test("should early-return on a cheap ASCII signature before building frame/statu
 	// so the 2 of 3 ticks that change nothing build nothing
 	assert.match(
 		ascii,
-		/const cheapSignature = \[\s*state\.mood,\s*Math\.floor\(state\.frameIdx \/ 3\),\s*state\.message,\s*Math\.round\(state\.energy\)/,
+		/state\.imagePetSlug,[\s\S]*?state\.cap5h,[\s\S]*?state\.capWeek,[\s\S]*?usage\.h5\.tokens,[\s\S]*?usage\.week\.tokens/,
 	);
 	assert.match(ascii, /if \(cheapSignature === lastCheapSignature\) return;/);
 	assert.ok(ascii.indexOf("if (cheapSignature === lastCheapSignature) return;") < ascii.indexOf("renderAsciiFrame()"));
@@ -347,7 +350,9 @@ test("should yield lines via a start offset without re-slicing the remainder", a
 	assert.match(fn, /let start = 0;/);
 	assert.match(fn, /yield buf\.slice\(start, nl\);/);
 	assert.match(fn, /start = nl \+ 1;/);
-	assert.equal((fn.match(/buf = buf\.slice/g) ?? []).length, 0);
+	assert.equal((fn.match(/buf = buf\.slice/g) ?? []).length, 1);
+	assert.match(fn, /StringDecoder/);
+	assert.match(fn, /start >= buf\.length \/ 2/);
 	assert.equal(entries.length, 1);
 	assert.equal(entries[0]?.tokens, 7);
 });
@@ -426,19 +431,20 @@ test("should serve a fresh manifest cache without fetching, refetch when stale",
 	}
 });
 
-test("should look up install entries in a slug Map built once", () => {
+test("should look up install entries with find and skip haystacks when unfiltered", () => {
 	// given: installPetdexPet and gallery filter sources
 	const src = readFileSync(join(repoRoot, "extensions/petdex.ts"), "utf8");
 	const install = src.slice(src.indexOf("export async function installPetdexPet"), src.indexOf("/** Delete a pet dir"));
 	const commands = readFileSync(join(repoRoot, "extensions/commands.ts"), "utf8");
 	const gallery = commands.slice(commands.indexOf('cmd: "gallery"'), commands.indexOf('cmd: "install"'));
 	// when: counting lookups and haystack builds
-	// then: install uses one Map, and gallery lowercases each haystack once
-	assert.match(install, /new Map\(manifest\.pets\.map\(/);
-	assert.match(install, /bySlug\.get\(slug\)/);
-	assert.equal(install.includes(".find((pet) => pet.slug === slug)"), false);
-	assert.match(gallery, /haystack:.*\.toLowerCase\(\)/);
-	assert.equal((gallery.match(/\.toLowerCase\(\)/g) ?? []).length, 2); // query + one haystack build
+	// then: install uses find, and gallery builds haystacks only when query is set
+	assert.match(install, /manifest\.pets\.find\(\(pet\) => pet\.slug === slug\)/);
+	assert.doesNotMatch(install, /new Map\(manifest\.pets\.map\(/);
+	assert.match(
+		gallery,
+		/const pets = query[\s\S]*?\.toLowerCase\(\)\.includes\(query\)[\s\S]*?: manifest\.pets\.slice\(0, 20\)/,
+	);
 });
 
 test("should lower each process line once and match via execFileSync ps args", async () => {
@@ -493,14 +499,14 @@ test("should re-assert always-on-top on blur only, with no interval (#49)", () =
 	assert.match(src, /mainWindow\.on\("blur", reassertAlwaysOnTop\)/);
 });
 
-test("should compute basename once and clear the motion watchdog after one re-arm (#49)", () => {
+test("should compute basename once and keep the motion watchdog polling (#49)", () => {
 	// given: index.ts tool_call and session_start sources
 	const src = readFileSync(join(repoRoot, "extensions/index.ts"), "utf8");
 	const handler = src.slice(src.indexOf("if (/^(write|edit"), src.indexOf('if (tool === "bash")'));
 	// when: handling an edit tool call
-	// then: one basename, and the watchdog clears itself after a change
+	// then: one basename, and the watchdog keeps polling after a change
 	assert.equal((handler.match(/basename\(path\)/g) ?? []).length, 1);
-	assert.match(src, /clearInterval\(runtime\.motionWatchdog!\)[\s\S]*?runtime\.motionWatchdog = null;/);
+	assert.doesNotMatch(src, /clearInterval\(runtime\.motionWatchdog!\)/);
 });
 
 test("should count stats types in a single pass over the last 24h (#49)", () => {
@@ -564,7 +570,11 @@ test("should classify bubble outcomes with one regex scan (#49)", () => {
 	// when: classifying
 	// then: one exec, no per-phrase includes
 	assert.equal((fn.match(/\.includes\(/g) ?? []).length, 0);
-	assert.ok(fn.includes("/(?:Build|Tests) (complete|passed|failed)/.exec(text)"));
+	assert.ok(fn.includes("/(?:Build|Tests) failed/.test(text)"));
+	assert.ok(
+		fn.indexOf("/(?:Build|Tests) failed/.test(text)") <
+			fn.indexOf("/(?:Build|Tests) (complete|passed|failed)/.exec(text)"),
+	);
 });
 
 test("should fetch the base branch only when its ref is missing (#49)", () => {

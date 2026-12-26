@@ -233,8 +233,14 @@ export function logEvent(type: string): void {
 			const kept = readFileSync(EVENT_FILE, "utf8").split("\n").filter(Boolean).slice(-1000);
 			writeFileSync(EVENT_FILE, kept.map((l) => `${l}\n`).join(""));
 		}
-		appendFileSync(EVENT_FILE, `${JSON.stringify({ t: Date.now(), type })}\n`);
+		try {
+			appendFileSync(EVENT_FILE, `${JSON.stringify({ t: Date.now(), type })}\n`);
+		} catch {
+			// Dir may have been deleted: retry mkdir next event.
+			eventDirReady = false;
+		}
 	} catch {
+		eventDirReady = false;
 		/* best-effort */
 	}
 }
