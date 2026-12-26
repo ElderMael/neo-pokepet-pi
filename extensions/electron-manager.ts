@@ -516,10 +516,11 @@ export function startElectronManager(): void {
 	server = createServer((req, res) => {
 		const url = new URL(req.url ?? "", `http://localhost`);
 		const origin = req.headers.origin;
-		const hasToken = isValidToken(
-			req.headers["x-pet-token"]?.toString() ?? url.searchParams.get("token") ?? undefined,
-			getLaunchToken(),
-		);
+		const headerToken = isValidToken(req.headers["x-pet-token"]?.toString(), getLaunchToken());
+		// Query tokens only for EventSource/<img> (they cannot set headers);
+		// /action/feed requires the header, so a leaked query token is useless.
+		const queryToken = isValidToken(url.searchParams.get("token") ?? undefined, getLaunchToken());
+		const hasToken = headerToken || queryToken;
 		const deny = (status: number, body: string) => {
 			res.writeHead(status, { "Content-Type": "text/plain" });
 			res.end(body);
@@ -544,6 +545,7 @@ export function startElectronManager(): void {
 		if (url.pathname === "/events") {
 			if (req.method !== "GET") return deny(405, "Method Not Allowed");
 			if (!hasToken) return deny(401, "Unauthorized");
+			if (origin !== undefined && !isAllowedOrigin(origin, serverPort)) return deny(403, "Forbidden");
 			res.writeHead(200, {
 				"Content-Type": "text/event-stream",
 				"Cache-Control": "no-cache",
@@ -564,6 +566,7 @@ export function startElectronManager(): void {
 		if (url.pathname === "/spritesheet") {
 			if (req.method !== "GET") return deny(405, "Method Not Allowed");
 			if (!hasToken) return deny(401, "Unauthorized");
+			if (origin !== undefined && !isAllowedOrigin(origin, serverPort)) return deny(403, "Forbidden");
 			const pet = loadLocalPetdexPet(state.imagePetSlug);
 			if (pet && existsSync(pet.spritesheetPath)) {
 				const ext = pet.spritesheetPath.endsWith(".png") ? "png" : "webp";
@@ -578,7 +581,7 @@ export function startElectronManager(): void {
 
 		if (url.pathname === "/action/feed") {
 			if (req.method !== "POST") return deny(405, "Method Not Allowed");
-			if (!hasToken) return deny(401, "Unauthorized");
+			if (!headerToken) return deny(401, "Unauthorized");
 			if (!origin || !isAllowedOrigin(origin, serverPort)) return deny(403, "Forbidden");
 			state.energy = Math.min(100, state.energy + 30);
 			state.mood = "happy";

@@ -127,6 +127,61 @@ test("should not throw on multibyte token candidates and rotate the token on res
 	}
 });
 
+test("should require an allowed origin for /events and /spritesheet and a header token for /action/feed", async () => {
+	const { mod, state, port } = await startManager();
+	const base = `http://127.0.0.1:${port}`;
+	const token = mod.getLaunchToken();
+	state.energy = 50;
+	try {
+		// given a valid token but a hostile Origin
+		// when requesting /events and /spritesheet
+		// then both are 403, not 200/401
+		const hostile = new Headers();
+		hostile.set("Origin", "https://evil.example");
+		// /events is a stream: abort after the headers arrive, read status first.
+		let eventsStatus = 0;
+		try {
+			const events = await fetch(`${base}/events?token=${token}`, {
+				headers: hostile,
+				signal: AbortSignal.timeout(1000),
+			});
+			eventsStatus = events.status;
+			await events.text();
+		} catch {
+			/* aborted stream: status was already captured */
+		}
+		assert.equal(eventsStatus, 403);
+		const sheet = await fetch(`${base}/spritesheet?token=${token}`, { headers: hostile });
+		await sheet.text();
+		assert.equal(sheet.status, 403);
+		// when feeding with the token only in the query string
+		// then it is 401 and energy does not mutate
+		const queryHeaders = new Headers();
+		queryHeaders.set("Origin", "file://");
+		const queryOnly = await fetch(`${base}/action/feed?token=${token}`, {
+			method: "POST",
+			headers: queryHeaders,
+		});
+		await queryOnly.text();
+		assert.equal(queryOnly.status, 401);
+		assert.equal(state.energy, 50);
+		// when feeding with the header token and the file:// origin
+		// then it still succeeds
+		const okHeaders = new Headers();
+		okHeaders.set("Origin", "file://");
+		okHeaders.set("X-Pet-Token", token);
+		const ok = await fetch(`${base}/action/feed`, {
+			method: "POST",
+			headers: okHeaders,
+		});
+		await ok.text();
+		assert.equal(ok.status, 200);
+		assert.equal(state.energy, 80);
+	} finally {
+		mod.stopElectronManager();
+	}
+});
+
 test("should parse only strict digit ports and allow only local origins", async () => {
 	const { parseStrictPort, isAllowedOrigin, isValidToken } = await import("../extensions/electron-manager.ts");
 	// when parsing port values
