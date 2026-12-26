@@ -6,6 +6,35 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 
 const FETCH_TIMEOUT_MS = 30_000;
+function assertHttpUrl(url) {
+	const p = new URL(url);
+	if (p.protocol !== "http:" && p.protocol !== "https:") throw new Error(`download URL must be http(s): ${url}`);
+}
+async function readCapped(res, maxBytes) {
+	const declared = Number(res.headers.get("content-length"));
+	if (Number.isFinite(declared) && declared > maxBytes) throw new Error(`download exceeds ${maxBytes} bytes`);
+	if (!res.body) return Buffer.from(await res.arrayBuffer());
+	const reader = res.body.getReader();
+	const chunks = [];
+	let total = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		total += value.byteLength;
+		if (total > maxBytes) {
+			await reader.cancel();
+			throw new Error(`download exceeds ${maxBytes} bytes`);
+		}
+		chunks.push(Buffer.from(value));
+	}
+	return Buffer.concat(chunks);
+}
+function writeNoSymlink(file, data) {
+	try {
+		if (fs.lstatSync(file).isSymbolicLink()) fs.rmSync(file, { force: true });
+	} catch {}
+	fs.writeFileSync(file, data);
+}
 const PETDEX_MANIFEST_URL = process.env.PI_POKEPET_PETDEX_MANIFEST_URL || "https://petdex.crafter.run/api/manifest";
 const PETDEX_PETS_DIR = process.env.PI_POKEPET_PETDEX_DIR || path.join(os.homedir(), ".codex", "pets");
 
@@ -95,6 +124,11 @@ async function main() {
 			console.error(`Pet "${slug}" is not installed.`);
 			process.exit(1);
 		}
+		const rechecked = resolveContained(PETDEX_PETS_DIR, slug);
+		if (!rechecked || rechecked !== target) {
+			console.error(`Pet "${slug}" is not installed.`);
+			process.exit(1);
+		}
 		fs.rmSync(target, { recursive: true, force: true });
 		console.log(`Removed "${slug}".`);
 		process.exit(0);
@@ -110,12 +144,13 @@ async function main() {
 		// Fetch manifest
 		let manifest = null;
 		try {
+			assertHttpUrl(PETDEX_MANIFEST_URL);
 			const res = await fetch(PETDEX_MANIFEST_URL, {
 				headers: { accept: "application/json" },
 				signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 			});
 			if (res.ok) {
-				manifest = await res.json();
+				manifest = JSON.parse((await readCapped(res, 1024 * 1024)).toString("utf8"));
 			}
 		} catch (_e) {
 			// ignore fetch error to trigger fallback below
@@ -137,31 +172,27 @@ async function main() {
 		if (!targetDir) throw new Error(`Invalid manifest pet slug "${entry.slug}"`);
 		fs.mkdirSync(targetDir, { recursive: true });
 
-		// Download pet.json
+		// Download pet.json and spritesheet (capped, http(s) only), validate
+		// the spritesheet path BEFORE writing pet.json through any symlink.
+		assertHttpUrl(entry.petJsonUrl);
+		assertHttpUrl(entry.spritesheetUrl);
 		const petJsonRes = await fetch(entry.petJsonUrl, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
 		if (!petJsonRes.ok) throw new Error(`Failed to download pet.json: ${petJsonRes.status}`);
-		const petJson = await petJsonRes.text();
-		fs.writeFileSync(path.join(targetDir, "pet.json"), petJson);
-
-		// Download spritesheet
+		const petJson = (await readCapped(petJsonRes, 1024 * 1024)).toString("utf8");
 		const spriteRes = await fetch(entry.spritesheetUrl, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
 		if (!spriteRes.ok) throw new Error(`Failed to download spritesheet: ${spriteRes.status}`);
-		const spriteBuffer = Buffer.from(await spriteRes.arrayBuffer());
-
-		// Determine filename
+		const spriteBuffer = await readCapped(spriteRes, 32 * 1024 * 1024);
 		let filename = "spritesheet.webp";
 		try {
 			const meta = JSON.parse(petJson);
-			if (meta.spritesheetPath) {
-				filename = meta.spritesheetPath;
-			}
+			if (meta.spritesheetPath) filename = meta.spritesheetPath;
 		} catch (_e) {}
 		if (!isValidSpritesheetPath(filename)) throw new Error(`Invalid spritesheetPath "${filename}"`);
 		const spritePath = resolveContained(targetDir, filename);
 		if (!spritePath) throw new Error(`Invalid spritesheetPath "${filename}"`);
-
+		writeNoSymlink(path.join(targetDir, "pet.json"), petJson);
 		fs.mkdirSync(path.dirname(spritePath), { recursive: true });
-		fs.writeFileSync(spritePath, spriteBuffer);
+		writeNoSymlink(spritePath, spriteBuffer);
 		console.log(`[neo-pokepet-pi] Successfully installed "${slug}" at ${targetDir}`);
 	} catch (err) {
 		console.error(`[neo-pokepet-pi] Error during installation: ${err.message}`);

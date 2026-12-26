@@ -405,6 +405,7 @@ export async function handlePetCommand(args: string, ctx: ExtensionContext): Pro
 						return ctx.ui.notify("Keep-awake process terminated.", "info");
 					}
 					try {
+						process.kill(pidToKill, 0); // re-verify alive immediately before acting
 						process.kill(pidToKill, "SIGTERM");
 						return ctx.ui.notify(`Successfully sent SIGTERM to process PID ${pidToKill}.`, "info");
 					} catch (err) {

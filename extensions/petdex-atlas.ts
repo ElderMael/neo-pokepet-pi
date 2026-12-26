@@ -74,6 +74,8 @@ export function selectPetdexState(mood: Mood, intent?: Intent): PetdexState {
 
 export function validateAtlasDimensions(width: number, height: number): { frameWidth: number; frameHeight: number } {
 	if (!width || !height) throw new Error("spritesheet dimensions could not be read");
+	if (width > 8192 || height > 8192 || width / PETDEX_ATLAS_COLS > 512 || height / PETDEX_ATLAS_ROWS > 512)
+		throw new Error("spritesheet exceeds 8192px sheet / 512px frame limit");
 	if (width % PETDEX_ATLAS_COLS !== 0 || height % PETDEX_ATLAS_ROWS !== 0) {
 		throw new Error(`spritesheet must be an ${PETDEX_ATLAS_COLS}x${PETDEX_ATLAS_ROWS} atlas`);
 	}

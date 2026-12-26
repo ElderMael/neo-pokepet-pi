@@ -90,13 +90,17 @@ test("should require a token for /events and /spritesheet and delete /state", as
 		// when requesting /events with a token
 		// then it streams (destroyed after the first SSE frame)
 		const streamed = await new Promise<{ status: number; type: string }>((resolve, reject) => {
-			httpGet(`${base}/events?token=${mod.getLaunchToken()}`, (res) => {
-				res.once("data", () => {
-					res.destroy();
-					resolve({ status: res.statusCode ?? 0, type: res.headers["content-type"] ?? "" });
-				});
-				res.once("error", () => {});
-			}).once("error", reject);
+			httpGet(
+				`${base}/events?token=${mod.getLaunchToken()}`,
+				{ headers: { ["Origin" as string]: "file://" } },
+				(res) => {
+					res.once("data", () => {
+						res.destroy();
+						resolve({ status: res.statusCode ?? 0, type: res.headers["content-type"] ?? "" });
+					});
+					res.once("error", () => {});
+				},
+			).once("error", reject);
 		});
 		assert.equal(streamed.status, 200);
 		assert.equal(streamed.type, "text/event-stream");

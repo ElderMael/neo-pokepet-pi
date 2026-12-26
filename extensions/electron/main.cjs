@@ -86,6 +86,7 @@ function parseStrictPort(value) {
 	const parsed = parseInt(value, 10);
 	return parsed >= 1 && parsed <= 65535 ? parsed : 0;
 }
+if (process.env.PI_POKEPET_LAUNCH_TOKEN) launchToken = process.env.PI_POKEPET_LAUNCH_TOKEN;
 for (const arg of process.argv) {
 	if (arg.startsWith("--port=")) {
 		port = parseStrictPort(arg.slice("--port=".length));
@@ -95,7 +96,9 @@ for (const arg of process.argv) {
 }
 
 function envInt(name, fallback, min, max) {
-	const v = Number.parseInt(process.env[name] ?? "", 10);
+	const raw = process.env[name] ?? "";
+	if (!/^\d+$/.test(raw)) return fallback;
+	const v = Number.parseInt(raw, 10);
 	return Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
 }
 function createWindow() {

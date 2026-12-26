@@ -5,11 +5,25 @@
  * files under ~/.pi/agent/ (pokepet-state.json + pokepet-events.jsonl).
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	closeSync,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	openSync,
+	readFileSync,
+	readSync,
+	renameSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Intent } from "./content.ts";
 import type { Mon, Mood } from "./mons.ts";
+import { isValidSlug } from "./petdex.ts";
 
 const DIR = join(homedir(), ".pi", "agent");
 const STATE_FILE = join(DIR, "pokepet-state.json");
@@ -107,6 +121,30 @@ export function loadSaved(): Partial<SavedState> {
 			return {};
 		}
 		if (saved.visible !== undefined && typeof saved.visible !== "boolean") return {};
+		if (saved.style !== undefined && !["ascii", "image", "terminal"].includes(saved.style)) return {};
+		if (saved.size !== undefined && !["small", "large"].includes(saved.size)) return {};
+		if (
+			saved.imagePetSlug !== undefined &&
+			!(typeof saved.imagePetSlug === "string" && (saved.imagePetSlug === "" || isValidSlug(saved.imagePetSlug)))
+		)
+			return {};
+		if (saved.nick !== undefined && (typeof saved.nick !== "string" || saved.nick.length > 64)) return {};
+		if (
+			saved.firstMet !== undefined &&
+			(typeof saved.firstMet !== "string" || Number.isNaN(Date.parse(saved.firstMet)))
+		)
+			return {};
+		if (
+			saved.sessions !== undefined &&
+			(typeof saved.sessions !== "number" || !Number.isInteger(saved.sessions) || saved.sessions < 0)
+		)
+			return {};
+		for (const k of ["cap5h", "capWeek"] as const)
+			if (
+				saved[k] !== undefined &&
+				(typeof saved[k] !== "number" || !Number.isFinite(saved[k]) || saved[k] <= 0 || saved[k] > 1e12)
+			)
+				return {};
 		return saved;
 	} catch {
 		return {};
@@ -117,10 +155,11 @@ export function applySavedState(saved: Partial<SavedState>, hasAsciiPet: (key: s
 	const asciiKey = saved.asciiPetKey || saved.monKey;
 	if (asciiKey && hasAsciiPet(asciiKey)) state.asciiPetKey = asciiKey;
 	if (saved.style === "image" || saved.style === "ascii" || saved.style === "terminal") state.style = saved.style;
-	if (typeof saved.imagePetSlug === "string") state.imagePetSlug = saved.imagePetSlug;
-	if (typeof saved.nick === "string") state.nick = saved.nick;
+	if (typeof saved.imagePetSlug === "string" && (saved.imagePetSlug === "" || isValidSlug(saved.imagePetSlug)))
+		state.imagePetSlug = saved.imagePetSlug;
+	if (typeof saved.nick === "string" && saved.nick.length <= 64) state.nick = saved.nick;
 	if (saved.size === "large" || saved.size === "small") state.size = saved.size;
-	if (saved.firstMet) state.firstMet = saved.firstMet;
+	if (typeof saved.firstMet === "string" && !Number.isNaN(Date.parse(saved.firstMet))) state.firstMet = saved.firstMet;
 	if (typeof saved.visible === "boolean") state.visible = saved.visible;
 	if (typeof saved.energy === "number" && Number.isFinite(saved.energy) && saved.energy >= 0 && saved.energy <= 100) {
 		const elapsedMs =
@@ -129,9 +168,14 @@ export function applySavedState(saved: Partial<SavedState>, hasAsciiPet: (key: s
 				: 0;
 		state.energy = decayedEnergy(saved.energy, elapsedMs);
 	}
-	if (typeof saved.cap5h === "number" && saved.cap5h > 0) state.cap5h = saved.cap5h;
-	if (typeof saved.capWeek === "number" && saved.capWeek > 0) state.capWeek = saved.capWeek;
-	state.sessions = (saved.sessions ?? 0) + 1;
+	if (typeof saved.cap5h === "number" && Number.isFinite(saved.cap5h) && saved.cap5h > 0 && saved.cap5h <= 1e12)
+		state.cap5h = saved.cap5h;
+	if (typeof saved.capWeek === "number" && Number.isFinite(saved.capWeek) && saved.capWeek > 0 && saved.capWeek <= 1e12)
+		state.capWeek = saved.capWeek;
+	state.sessions =
+		(typeof saved.sessions === "number" && Number.isInteger(saved.sessions) && saved.sessions >= 0
+			? saved.sessions
+			: 0) + 1;
 }
 
 export function saveState(): void {
@@ -152,6 +196,16 @@ export function saveState(): void {
 			visible: state.visible,
 		};
 		const tmpFile = `${STATE_FILE}.tmp`;
+		try {
+			if (lstatSync(tmpFile).isSymbolicLink()) rmSync(tmpFile, { force: true });
+		} catch {
+			/* absent */
+		}
+		try {
+			if (lstatSync(STATE_FILE).isSymbolicLink()) rmSync(STATE_FILE, { force: true });
+		} catch {
+			/* absent */
+		}
 		writeFileSync(tmpFile, JSON.stringify(data, null, 2));
 		renameSync(tmpFile, STATE_FILE);
 	} catch {
@@ -162,6 +216,11 @@ export function saveState(): void {
 export function logEvent(type: string): void {
 	try {
 		mkdirSync(DIR, { recursive: true });
+		try {
+			if (lstatSync(EVENT_FILE).isSymbolicLink()) rmSync(EVENT_FILE, { force: true });
+		} catch {
+			/* absent */
+		}
 		// Rotate on write: keep only the last 1000 lines once over 256 KiB.
 		if (existsSync(EVENT_FILE) && statSync(EVENT_FILE).size > 262_144) {
 			const kept = readFileSync(EVENT_FILE, "utf8").split("\n").filter(Boolean).slice(-1000);
@@ -176,7 +235,19 @@ export function logEvent(type: string): void {
 export function readEvents(): { t: number; type: string }[] {
 	try {
 		if (!existsSync(EVENT_FILE)) return [];
-		return readFileSync(EVENT_FILE, "utf8")
+		const size = statSync(EVENT_FILE).size;
+		let text: string;
+		if (size > 262_144) {
+			const fd = openSync(EVENT_FILE, "r");
+			try {
+				const buf = Buffer.alloc(262_144);
+				const read = readSync(fd, buf, 0, buf.length, size - 262_144);
+				text = buf.subarray(0, read).toString("utf8");
+			} finally {
+				closeSync(fd);
+			}
+		} else text = readFileSync(EVENT_FILE, "utf8");
+		return text
 			.split("\n")
 			.filter((l) => l.trim())
 			.slice(-2000)

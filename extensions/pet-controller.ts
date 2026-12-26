@@ -130,7 +130,7 @@ export function noteEdit(): boolean {
 
 export function getSystemProcesses(query?: string, limit = 30): { pid: number; name: string }[] {
 	try {
-		const output = execSync("ps -ax -o pid,comm", { encoding: "utf8" });
+		const output = execSync("ps -ax -o pid,comm", { encoding: "utf8", timeout: 2000, maxBuffer: 1024 * 1024 });
 		const lines = output.split("\n").slice(1); // skip header
 		const results: { pid: number; name: string }[] = [];
 		const normalizedQuery = query?.toLowerCase();

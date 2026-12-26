@@ -72,11 +72,24 @@ export function readCachedNativePet(path: string): NativeRenderedPet | undefined
 	try {
 		if (!existsSync(path)) return undefined;
 		const cached = JSON.parse(readFileSync(path, "utf8")) as CachedNativePet;
+		if (typeof cached.slug !== "string" || typeof cached.displayName !== "string") return undefined;
+		for (const k of ["frameWidth", "frameHeight"] as const)
+			if (typeof cached[k] !== "number" || !Number.isFinite(cached[k]) || cached[k] <= 0) return undefined;
+		if (!cached.frames || typeof cached.frames !== "object") return undefined;
 		const root = dirname(path);
 		const frames = {} as Record<PetdexState, NativePetdexFrame[]>;
 		for (const state of PETDEX_STATES) {
 			frames[state] = [];
 			for (const frame of cached.frames[state] ?? []) {
+				if (
+					typeof frame.width !== "number" ||
+					!Number.isFinite(frame.width) ||
+					frame.width <= 0 ||
+					typeof frame.height !== "number" ||
+					!Number.isFinite(frame.height) ||
+					frame.height <= 0
+				)
+					return undefined;
 				if (!isSafeCacheFilename(frame.filename)) return undefined;
 				const framePath = resolveContainedPath(root, frame.filename);
 				if (!framePath || !existsSync(framePath)) return undefined;

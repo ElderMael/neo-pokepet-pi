@@ -121,6 +121,7 @@ function parseFile(file: string): ParsedEntry[] {
 			entries.push({ t, tokens: tokensOf(u), cost: typeof u.cost?.total === "number" ? u.cost.total : 0 });
 		} catch {}
 	}
+	if (fileCache.size >= 200) fileCache.delete(fileCache.keys().next().value!);
 	fileCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, entries });
 	return entries;
 }

@@ -216,10 +216,25 @@ export function visiblePixelBounds(data: Buffer, width: number, height: number, 
 	};
 }
 
-function readCachedPet(path: string): RenderedPet | undefined {
+export function readCachedPet(path: string): RenderedPet | undefined {
 	try {
 		if (!existsSync(path)) return undefined;
-		return JSON.parse(readFileSync(path, "utf8")) as RenderedPet;
+		const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
+		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+		const p = parsed as Record<string, unknown>;
+		if (typeof p.slug !== "string" || typeof p.displayName !== "string") return undefined;
+		for (const k of ["size", "maxColumns", "maxRows"])
+			if (typeof p[k] !== "string" && typeof p[k] !== "number") return undefined;
+		if (typeof p.maxColumns !== "number" || !Number.isFinite(p.maxColumns) || p.maxColumns <= 0) return undefined;
+		if (typeof p.maxRows !== "number" || !Number.isFinite(p.maxRows) || p.maxRows <= 0) return undefined;
+		if (!p.frames || typeof p.frames !== "object" || Array.isArray(p.frames)) return undefined;
+		for (const lines of Object.values(p.frames as Record<string, unknown>)) {
+			if (!Array.isArray(lines)) return undefined;
+			for (const frame of lines) {
+				if (!Array.isArray(frame) || !frame.every((l) => typeof l === "string")) return undefined;
+			}
+		}
+		return parsed as RenderedPet;
 	} catch {
 		return undefined;
 	}

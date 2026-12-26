@@ -186,6 +186,8 @@ export function isPokepetCompanion(pid: number): boolean {
 /** SIGTERM `pid` only after re-verifying it is our companion. Returns true if killed. */
 export function killVerifiedCompanion(pid: number): boolean {
 	if (!isPokepetCompanion(pid)) return false;
+	// Re-verify immediately before acting: a recycled PID must not be re-targeted.
+	if (!isPokepetCompanion(pid)) return false;
 	try {
 		process.kill(pid, "SIGTERM");
 		return true;
@@ -244,7 +246,12 @@ function findCompanionPids(force = false): number[] {
 				}
 			}
 		} else {
-			const out = execSync("ps -ax -o pid=,command=", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+			const out = execSync("ps -ax -o pid=,command=", {
+				encoding: "utf8",
+				stdio: ["ignore", "pipe", "ignore"],
+				timeout: 2000,
+				maxBuffer: 1024 * 1024,
+			});
 			for (const line of out.split("\n")) {
 				const m = line.trim().match(/^(\d+)\s+(.*)$/);
 				if (!m) continue;
@@ -365,8 +372,9 @@ function spawnElectron(binaryPath: string): void {
 	if (process.platform === "linux" && !ensureChromeSandboxSetuid(binaryPath)) {
 		switches.unshift("--no-sandbox");
 	}
-	const args = [...switches, mainScript, `--port=${serverPort}`, `--token=${getLaunchToken()}`];
+	const args = [...switches, mainScript, `--port=${serverPort}`];
 	const env: NodeJS.ProcessEnv = { ...process.env };
+	env.PI_POKEPET_LAUNCH_TOKEN = getLaunchToken();
 	if (forceX11) {
 		env.ELECTRON_OZONE_PLATFORM_HINT = "x11";
 		delete env.WAYLAND_DISPLAY;
@@ -563,7 +571,7 @@ export function startElectronManager(): void {
 		if (url.pathname === "/events") {
 			if (req.method !== "GET") return deny(405, "Method Not Allowed");
 			if (!hasToken) return deny(401, "Unauthorized");
-			if (origin !== undefined && !isAllowedOrigin(origin, serverPort)) return deny(403, "Forbidden");
+			if (!origin || !isAllowedOrigin(origin, serverPort)) return deny(403, "Forbidden");
 			res.writeHead(200, {
 				"Content-Type": "text/event-stream",
 				"Cache-Control": "no-cache",
@@ -584,9 +592,9 @@ export function startElectronManager(): void {
 		if (url.pathname === "/spritesheet") {
 			if (req.method !== "GET") return deny(405, "Method Not Allowed");
 			if (!hasToken) return deny(401, "Unauthorized");
-			if (origin !== undefined && !isAllowedOrigin(origin, serverPort)) return deny(403, "Forbidden");
+			if (!origin || !isAllowedOrigin(origin, serverPort)) return deny(403, "Forbidden");
 			const pet = loadLocalPetdexPet(state.imagePetSlug);
-			if (pet && existsSync(pet.spritesheetPath)) {
+			if (pet && existsSync(pet.spritesheetPath) && statSync(pet.spritesheetPath).size <= 32 * 1024 * 1024) {
 				const ext = pet.spritesheetPath.endsWith(".png") ? "png" : "webp";
 				res.writeHead(200, { "Content-Type": `image/${ext}` });
 				res.end(readFileSync(pet.spritesheetPath));

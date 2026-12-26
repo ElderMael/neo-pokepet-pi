@@ -85,7 +85,7 @@ test("should gate companion scan, scale reduced motion and resize the pet", () =
 	// then a non-forced scan exists, reduced-motion multiplies after the mood
 	// branch, --pet-size recomputes on resize, and guards are not duplicated
 	assert.match(mgr, /const existing = findCompanionPids\(\);/);
-	assert.match(renderer, /if \(reducedMotion\) frameDuration \*= 2;/);
+	assert.match(renderer, /if \(reducedMotion\(\)\) frameDuration \*= 2;/);
 	assert.match(renderer, /addEventListener\("resize", updatePetSize\)/);
 	assert.equal((awake.match(/if \(!spec\)/g) ?? []).length, 1);
 	assert.equal((petdex.match(/\.filter\(\(entry\) => entry\.isDirectory\(\)\)/g) ?? []).length, 1);

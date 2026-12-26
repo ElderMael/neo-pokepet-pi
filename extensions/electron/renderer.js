@@ -40,9 +40,12 @@ function validateSseState(data) {
 	return data;
 }
 
-const reducedMotion =
-	window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ||
-	new URLSearchParams(window.location.search).get("reducedMotion") === "1";
+function reducedMotion() {
+	return (
+		Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) ||
+		new URLSearchParams(window.location.search).get("reducedMotion") === "1"
+	);
+}
 // Scale pet to window size instead of a fixed 80px; recompute on resize
 // and size the canvas bitmap to match the CSS size (not a fixed 64x64).
 function updatePetSize() {
@@ -348,7 +351,7 @@ function animate(timestamp) {
 	} else if (currentMood === "panic" || currentMood === "failed") {
 		frameDuration = 100; // frantic/failed
 	}
-	if (reducedMotion) frameDuration *= 2;
+	if (reducedMotion()) frameDuration *= 2;
 
 	if (elapsed >= frameDuration) {
 		currentFrame = (currentFrame + 1) % totalFrames;
