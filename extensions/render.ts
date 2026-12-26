@@ -2,6 +2,7 @@
  * Terminal widget rendering: ASCII, terminal-sprite and Electron-fallback paths.
  */
 
+import { statSync } from "node:fs";
 import { bar, c, dim } from "./colors.ts";
 import { type BarsConfig, loadConfig } from "./config.ts";
 import { broadcastState, launchElectron, shouldUseAsciiFallback, stopElectron } from "./electron-manager.ts";
@@ -67,7 +68,8 @@ export function usageBarColor(pct: number, thresholds: { pct: number }[] = [{ pc
 	return crossed === pcts.length ? 203 : 226;
 }
 
-function themedBar(
+/** S6 primitive: one bar, coloured by `color` when resolvable, else by thresholds. */
+export function themedBar(
 	pct: number,
 	cells: number,
 	glyphs: BarsConfig["glyphs"],
@@ -217,6 +219,17 @@ export function render(): void {
 	// Cheap signature: the frame only changes every 3rd tick, so skip
 	// building frame/status/meter on the other two.
 	const usage = getUsageWindows();
+	const barsConfig = loadConfig().bars;
+	const liveTheme = resolveLiveTheme(barsConfig.theme);
+	let liveThemeStat = "";
+	if (liveTheme?.sourcePath) {
+		try {
+			const stat = statSync(liveTheme.sourcePath);
+			liveThemeStat = `${liveTheme.sourcePath}:${stat.mtimeMs}:${stat.size}:${stat.ino}`;
+		} catch {
+			/* missing theme file: signature stays empty */
+		}
+	}
 	const cheapSignature = [
 		state.mood,
 		Math.floor(state.frameIdx / 3),
@@ -231,7 +244,11 @@ export function render(): void {
 		state.imagePetSlug,
 		state.cap5h,
 		state.capWeek,
-		JSON.stringify(loadConfig().bars),
+		JSON.stringify(barsConfig),
+		liveThemeStat,
+		process.env.COLORTERM,
+		process.env.TERM,
+		process.env.NO_COLOR,
 		usage.h5.tokens,
 		usage.week.tokens,
 		maxColumns,

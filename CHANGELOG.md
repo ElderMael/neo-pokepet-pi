@@ -38,6 +38,21 @@
 
 # Changelog
 
+## 0.2.13 - S2 fixes: colours, theme cache, render signature
+
+- `rgbTo256` uses the gray divisor 10 and system 0-15
+  colours; colour primitives are clamped and `bar()`
+  caps cells at 1-48 and strips control chars from glyphs.
+- Default `bars.colors` for energy/h5/week is `"accent"`;
+  unresolvable colours fall back to threshold/`dim`;
+  middle thresholds map to `226`, a single one to `214`.
+- Theme files are validated (string `vars`/`colors`, size
+  caps, non-object defaults), cloned on return, and
+  `resolveLiveTheme` caches by name + file mtime with a
+  `ui.theme`-only fallback. `themedBar` is exported and
+  the cheap signature includes live-theme mtime and
+  `COLORTERM`/`TERM`/`NO_COLOR`.
+
 ## 0.2.12 - Themed, configurable bars (S2)
 
 - Added `extensions/theme.ts`: OKHSL/hex/256 colours, `colors`

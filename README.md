@@ -116,11 +116,16 @@ Bars are themed from the live pi theme (OKHSL `vars`, `colors`
 aliases) and configurable per bar in `neopokepetpi.json`:
 `bars.glyphs`, `bars.cells`, `bars.thresholds`, `bars.colors`
 (theme-var name, hex, OKHSL, `"256:214"`/`"214"`, or a 256
-number) and `bars.theme` (`"live"` or a theme name). A
-config colour beats the theme; otherwise thresholds pick
-`84`/`214`/`203`. Truecolor is used when `COLORTERM`/`TERM`
-advertises it, else 256 colours. With no config the meter
-is byte-identical to v0.2.10.
+number) and `bars.theme` (`"live"` or a theme name). The
+default colour for every bar is `"accent"`, so the live
+theme recolors the meter with no config. A config colour
+beats the theme; an unresolvable colour falls back to
+threshold/`dim`. Thresholds pick `84` below the lowest,
+`214` for the lowest band, `226` for middle bands and
+`203` at the highest (a single threshold maps to `214`).
+Truecolor is used when `COLORTERM`/`TERM` advertises it,
+else 256 colours. With no config the meter is
+byte-identical to v0.2.10.
 
 | pi mood | Petdex row | Description |
 | --- | --- | --- |

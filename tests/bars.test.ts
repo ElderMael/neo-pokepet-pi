@@ -149,6 +149,31 @@ test("should map middle thresholds to 226 and a single threshold to 214", async 
 	assert.equal(usageBarColor(89, [{ pct: 90 }, { pct: 70 }, { pct: 70 }]), 214);
 });
 
+test("should export themedBar as a standalone primitive", async () => {
+	// given a resolvable and an unresolvable colour
+	const { themedBar, c } = await load();
+	const theme = { vars: { accent: "okhsl(144.47 100.00% 84.70%)" }, colors: { accent: "accent" } };
+	// when rendering through the primitive
+	assert.ok(
+		themedBar(50, 4, { filled: "#", empty: "-" }, "accent", theme, [{ pct: 70 }]).includes("\x1b[38;5;195m##--"),
+	);
+	assert.equal(themedBar(50, 4, { filled: "#", empty: "-" }, "missing", theme, [{ pct: 50 }]), c(214, "##--"));
+	assert.equal(themedBar(50, 4, { filled: "#", empty: "-" }, undefined, theme, [{ pct: 50 }]), c(214, "##--"));
+});
+
+test("should include live-theme mtime and colour env in the cheap signature", async () => {
+	// given the render source
+	const { readFileSync } = await import("node:fs");
+	const { fileURLToPath } = await import("node:url");
+	const source = readFileSync(fileURLToPath(new URL("../extensions/render.ts", import.meta.url)), "utf8");
+	// when inspecting the cheap signature
+	assert.match(source, /process\.env\.COLORTERM/);
+	assert.match(source, /process\.env\.TERM/);
+	assert.match(source, /process\.env\.NO_COLOR/);
+	assert.match(source, /resolveLiveTheme\(barsConfig\.theme\)/);
+	assert.match(source, /liveThemeStat/);
+});
+
 test("should use custom bar glyphs in bar()", async () => {
 	// given custom glyphs
 	const { bar } = await load();
