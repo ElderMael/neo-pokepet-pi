@@ -53,7 +53,9 @@ export interface BarsConfig {
 	glyphs: { filled: string; empty: string };
 	cells: { energy: number; h5: number; week: number };
 	thresholds: { pct: number }[];
-	colors: Record<string, string>;
+	/** Per-bar colour: theme-var name, hex, OKHSL, `"256:214"`/`"214"`, or a 256 number. */
+	colors: Record<string, string | number>;
+	/** `"live"` (current pi theme) or a theme name; config colours beat the theme. */
 	theme: string;
 }
 
@@ -104,7 +106,7 @@ export function defaultConfig(): PokepetConfig {
 			glyphs: { filled: "▓", empty: "░" },
 			cells: { energy: 4, h5: 6, week: 6 },
 			thresholds: [{ pct: 70 }, { pct: 90 }],
-			colors: { energy: "accent", h5: "accent" },
+			colors: {},
 			theme: "live",
 		},
 		messages: { pets: {} },
@@ -205,10 +207,16 @@ export function resolveConfig(raw: unknown): PokepetConfig {
 			if (thresholds.length) config.bars.thresholds = thresholds;
 		}
 		if (isRecord(raw.bars.colors)) {
-			for (const [key, value] of Object.entries(raw.bars.colors))
-				if (key.length <= MAX_LABEL_LENGTH && boundedString(value, MAX_LABEL_LENGTH)) config.bars.colors[key] = value;
+			for (const [key, value] of Object.entries(raw.bars.colors)) {
+				if (key.length > MAX_LABEL_LENGTH) continue;
+				if (
+					boundedString(value, MAX_LABEL_LENGTH) ||
+					(isFiniteNumber(value) && Number.isInteger(value) && value >= 0 && value <= 255)
+				)
+					config.bars.colors[key] = value;
+			}
 		}
-		if (raw.bars.theme === "live") config.bars.theme = "live";
+		if (boundedString(raw.bars.theme, MAX_LABEL_LENGTH)) config.bars.theme = raw.bars.theme;
 	}
 
 	if (isRecord(raw.messages) && isRecord(raw.messages.pets)) {

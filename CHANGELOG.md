@@ -38,6 +38,15 @@
 
 # Changelog
 
+## 0.2.12 - Themed, configurable bars (S2)
+
+- Added `extensions/theme.ts`: OKHSL/hex/256 colours, `colors`
+  alias → `vars` resolution, live `getTheme`/`theme` source,
+  mtime-cached theme files, truecolor vs 256 detection.
+- `bar()`/`statusMeterLine()` take resolved `bars` config
+  (glyphs, cells, thresholds, per-bar colours); config beats
+  theme. No-config output is byte-identical to v0.2.10.
+
 ## Unreleased - `running` messages and typecheck gate (#6)
 
 - Added a `running` array to `MESSAGES` so every `Mood` has

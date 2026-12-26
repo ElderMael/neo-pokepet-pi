@@ -112,6 +112,16 @@ Bare `/pet feed` uses that amount; `/pet feed <n>` feeds `n`
 Non-numeric values error without feeding or writing. Unknown
 keys are ignored and invalid values fall back per-field.
 
+Bars are themed from the live pi theme (OKHSL `vars`, `colors`
+aliases) and configurable per bar in `neopokepetpi.json`:
+`bars.glyphs`, `bars.cells`, `bars.thresholds`, `bars.colors`
+(theme-var name, hex, OKHSL, `"256:214"`/`"214"`, or a 256
+number) and `bars.theme` (`"live"` or a theme name). A
+config colour beats the theme; otherwise thresholds pick
+`84`/`214`/`203`. Truecolor is used when `COLORTERM`/`TERM`
+advertises it, else 256 colours. With no config the meter
+is byte-identical to v0.2.10.
+
 | pi mood | Petdex row | Description |
 | --- | --- | --- |
 | idle, sleep | Row 0 (idle) | Pet stands still or snoozes. |

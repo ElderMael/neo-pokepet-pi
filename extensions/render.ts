@@ -3,6 +3,7 @@
  */
 
 import { bar, c, dim } from "./colors.ts";
+import { type BarsConfig, loadConfig } from "./config.ts";
 import { broadcastState, launchElectron, shouldUseAsciiFallback, stopElectron } from "./electron-manager.ts";
 import { buildFrame, MOOD_COLOR } from "./mons.ts";
 import { getNativePetdexFrame } from "./petdex-native-renderer.ts";
@@ -12,6 +13,7 @@ import { asciiMon, displayName, runtime, widgetColumns } from "./runtime.ts";
 import { buildLargeFrame, hasLargeArt } from "./sprites.ts";
 import { state } from "./state.ts";
 import { prepareTerminalSprite, terminalSprite } from "./terminal-sprite.ts";
+import { colorizeValue, resolveLiveTheme, type ThemeSource } from "./theme.ts";
 import { getUsageWindows } from "./usage.ts";
 
 let lastCheapSignature = "";
@@ -51,18 +53,38 @@ export function usagePct(used: number, cap: number): number {
 	return Math.max(0, Math.min(100, (used / Math.max(1, cap)) * 100));
 }
 
-export function usageBarColor(pct: number): number {
-	return pct >= 90 ? 203 : pct >= 70 ? 214 : 84;
+/** Threshold colours: at/above the highest threshold 203, at/above the lowest 214, else 84. */
+export function usageBarColor(pct: number, thresholds: { pct: number }[] = [{ pct: 70 }, { pct: 90 }]): number {
+	const pcts = thresholds.map((t) => t.pct).sort((a, b) => a - b);
+	if (!pcts.length) return 84;
+	if (pct >= pcts[pcts.length - 1]!) return 203;
+	return pct >= pcts[0]! ? 214 : 84;
+}
+
+function themedBar(
+	pct: number,
+	cells: number,
+	glyphs: BarsConfig["glyphs"],
+	color: string | number | undefined,
+	theme: ThemeSource | undefined,
+	thresholds: { pct: number }[],
+): string {
+	const rendered = bar(pct, cells, glyphs);
+	return color !== undefined ? colorizeValue(color, theme, rendered) : c(usageBarColor(pct, thresholds), rendered);
 }
 
 /** One compact line: energy + 5h + weekly usage bars, kept on a single row. */
-export function statusMeterLine(): string {
+export function statusMeterLine(
+	bars: BarsConfig = loadConfig().bars,
+	theme: ThemeSource = resolveLiveTheme(bars.theme) ?? {},
+): string {
 	const u = getUsageWindows();
 	const p5 = usagePct(u.h5.tokens, state.cap5h);
 	const pW = usagePct(u.week.tokens, state.capWeek);
-	const energy = `${c(203, "\u2665")}${dim(bar(state.energy, 4))} ${dim(String(Math.round(state.energy)))}`;
-	const five = `${dim("5h")} ${c(usageBarColor(p5), bar(p5, 6))} ${dim(`${Math.round(p5)}%`)}`;
-	const week = `${dim("wk")} ${c(usageBarColor(pW), bar(pW, 6))} ${dim(`${Math.round(pW)}%`)}`;
+	const energyColor = bars.colors.energy;
+	const energy = `${c(203, "\u2665")}${energyColor !== undefined ? colorizeValue(energyColor, theme, bar(state.energy, bars.cells.energy, bars.glyphs)) : dim(bar(state.energy, bars.cells.energy, bars.glyphs))} ${dim(String(Math.round(state.energy)))}`;
+	const five = `${dim("5h")} ${themedBar(p5, bars.cells.h5, bars.glyphs, bars.colors.h5, theme, bars.thresholds)} ${dim(`${Math.round(p5)}%`)}`;
+	const week = `${dim("wk")} ${themedBar(pW, bars.cells.week, bars.glyphs, bars.colors.week, theme, bars.thresholds)} ${dim(`${Math.round(pW)}%`)}`;
 	return `${energy}  ${five}  ${week}`;
 }
 
@@ -200,6 +222,7 @@ export function render(): void {
 		state.imagePetSlug,
 		state.cap5h,
 		state.capWeek,
+		JSON.stringify(loadConfig().bars),
 		usage.h5.tokens,
 		usage.week.tokens,
 		maxColumns,
