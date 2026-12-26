@@ -105,6 +105,28 @@ test("should require a token for /events and /spritesheet and delete /state", as
 	}
 });
 
+test("should not throw on multibyte token candidates and rotate the token on restart", async () => {
+	const { isValidToken } = await import("../extensions/electron-manager.ts");
+	// given a 64-char expected token
+	const expected = "a".repeat(64);
+	// when the candidate has the same char length but more bytes
+	// then it is simply invalid, not a timingSafeEqual RangeError
+	assert.equal(isValidToken("\u00e9" + "a".repeat(63), expected), false);
+	assert.equal(isValidToken(expected, expected), true);
+	// given a running manager
+	const first = await startManager();
+	const firstToken = first.mod.getLaunchToken();
+	first.mod.stopElectronManager();
+	// when restarting the manager
+	const second = await startManager();
+	try {
+		// then a fresh per-launch token is issued
+		assert.notEqual(second.mod.getLaunchToken(), firstToken);
+	} finally {
+		second.mod.stopElectronManager();
+	}
+});
+
 test("should parse only strict digit ports and allow only local origins", async () => {
 	const { parseStrictPort, isAllowedOrigin, isValidToken } = await import("../extensions/electron-manager.ts");
 	// when parsing port values

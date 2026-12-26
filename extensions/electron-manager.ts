@@ -48,8 +48,13 @@ export function getLaunchToken(): string {
 }
 
 export function isValidToken(candidate: string | undefined, expected: string): boolean {
-	if (!candidate || !expected || candidate.length !== expected.length) return false;
-	return timingSafeEqual(Buffer.from(candidate), Buffer.from(expected));
+	if (!candidate || !expected) return false;
+	// Compare byte lengths: timingSafeEqual throws when Buffers differ
+	// in length, and a multibyte char has equal char length but more bytes.
+	const candidateBytes = Buffer.from(candidate);
+	const expectedBytes = Buffer.from(expected);
+	if (candidateBytes.length !== expectedBytes.length) return false;
+	return timingSafeEqual(candidateBytes, expectedBytes);
 }
 
 /** Only the local renderer (`file://`) or this server's loopback origin. */
@@ -631,6 +636,7 @@ export function stopElectronManager(): void {
 		server = null;
 	}
 	serverPort = 0;
+	launchToken = "";
 	for (const client of sseClients) {
 		client.end();
 	}
