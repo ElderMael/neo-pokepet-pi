@@ -94,16 +94,24 @@ for (const arg of process.argv) {
 	}
 }
 
+function envInt(name, fallback, min, max) {
+	const v = Number.parseInt(process.env[name] ?? "", 10);
+	return Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
+}
 function createWindow() {
 	if (mainWindow && !mainWindow.isDestroyed()) return;
-	const { workArea } = screen.getPrimaryDisplay();
-	const windowWidth = 200;
-	const windowHeight = 200;
-
-	// Position window at bottom-right corner, offset from edges.
-	// (Wayland ignores app-set positions; the window still shows.)
-	const x = workArea.x + workArea.width - windowWidth - 20;
-	const y = workArea.y + workArea.height - windowHeight - 20;
+	// Configurable via env: PI_POKEPET_WINDOW_WIDTH/HEIGHT, _DISPLAY (index),
+	// _POSITION (bottom-right|bottom-left|top-right|top-left).
+	const displays = screen.getAllDisplays();
+	const display =
+		displays[envInt("PI_POKEPET_WINDOW_DISPLAY", 0, 0, Math.max(0, displays.length - 1))] ?? screen.getPrimaryDisplay();
+	const { workArea } = display;
+	const windowWidth = envInt("PI_POKEPET_WINDOW_WIDTH", 200, 120, 600);
+	const windowHeight = envInt("PI_POKEPET_WINDOW_HEIGHT", 200, 120, 600);
+	const position = process.env.PI_POKEPET_WINDOW_POSITION ?? "bottom-right";
+	const margin = 20;
+	const x = position.includes("left") ? workArea.x + margin : workArea.x + workArea.width - windowWidth - margin;
+	const y = position.startsWith("top") ? workArea.y + margin : workArea.y + workArea.height - windowHeight - margin;
 
 	mainWindow = new BrowserWindow({
 		width: windowWidth,
@@ -168,7 +176,12 @@ function createWindow() {
 
 	// Load index.html with the port query parameter
 	mainWindow.loadFile(path.join(__dirname, "index.html"), {
-		query: { port: String(port), token: launchToken },
+		query: {
+			port: String(port),
+			token: launchToken,
+			reducedMotion:
+				process.env.PI_POKEPET_REDUCED_MOTION === "1" || process.env.PI_POKEPET_REDUCED_MOTION === "true" ? "1" : "0",
+		},
 	});
 
 	mainWindow.on("closed", () => {

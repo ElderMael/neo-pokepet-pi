@@ -18,3 +18,8 @@ export function bar(pct: number, cells = 4): string {
 	const filled = Math.max(0, Math.min(cells, Math.round((pct / 100) * cells)));
 	return "▓".repeat(filled) + "░".repeat(cells - filled);
 }
+
+/** Reduced-motion: env opt-in (Electron also honours prefers-reduced-motion). */
+export function isReducedMotion(env: NodeJS.ProcessEnv = process.env): boolean {
+	return env.PI_POKEPET_REDUCED_MOTION === "1" || env.PI_POKEPET_REDUCED_MOTION === "true";
+}

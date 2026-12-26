@@ -32,6 +32,7 @@ import {
 	setMood,
 	setWorkingLine,
 	tick,
+	tickIntervalMs,
 } from "./pet-controller.ts";
 import { render } from "./render.ts";
 import { asciiMon, BALL, pick, runtime } from "./runtime.ts";
@@ -80,7 +81,7 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 
 		ctx.ui.setWorkingIndicator({ frames: BALL, intervalMs: 150 });
 		ctx.ui.setWorkingVisible(true);
-		if (!runtime.animTimer) runtime.animTimer = setInterval(tick, 180);
+		if (!runtime.animTimer) runtime.animTimer = setInterval(tick, tickIntervalMs());
 	});
 
 	pi.on("turn_start", async () => {

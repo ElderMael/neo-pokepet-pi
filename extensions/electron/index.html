@@ -41,8 +41,8 @@
 
     /* Container for the pet canvas */
     #pet-container {
-      width: 80px;
-      height: 80px;
+      width: var(--pet-size, 80px);
+      height: var(--pet-size, 80px);
       display: flex;
       justify-content: center;
       align-items: center;
@@ -58,8 +58,8 @@
     }
 
     #pet-canvas {
-      width: 80px;
-      height: 80px;
+      width: var(--pet-size, 80px);
+      height: var(--pet-size, 80px);
       image-rendering: pixelated;
       -webkit-app-region: no-drag;
       cursor: pointer;

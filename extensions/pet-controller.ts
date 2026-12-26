@@ -5,6 +5,7 @@
 import { execSync } from "node:child_process";
 import { basename } from "node:path";
 import { isAwake } from "./awake.ts";
+import { isReducedMotion } from "./colors.ts";
 import { MESSAGES, TIME_LINES, timeBucket, workingMessage } from "./content.ts";
 import { MON, type Mood } from "./mons.ts";
 import {
@@ -21,6 +22,8 @@ import { ENERGY_DECAY_PER_MS, saveState, state } from "./state.ts";
 import { prepareTerminalSprite, resetTerminalSprite } from "./terminal-sprite.ts";
 
 export { uninstallPetdexPet };
+
+export const tickIntervalMs = (): number => (isReducedMotion() ? 360 : 180);
 
 export function isValidKillPid(
 	value: string,

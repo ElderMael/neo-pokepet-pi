@@ -40,6 +40,14 @@ function validateSseState(data) {
 	return data;
 }
 
+const reducedMotion =
+	window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ||
+	new URLSearchParams(window.location.search).get("reducedMotion") === "1";
+// Scale pet to window size instead of a fixed 80px.
+document.documentElement.style.setProperty(
+	"--pet-size",
+	`${Math.max(48, Math.min(140, Math.floor(window.innerWidth * 0.4)))}px`,
+);
 const petContainer = document.getElementById("pet-container");
 const canvas = document.getElementById("pet-canvas");
 const ctx = canvas.getContext("2d");
@@ -319,7 +327,7 @@ function animate(timestamp) {
 	const totalFrames = FRAME_COUNTS[animState] ?? 6;
 
 	// Frame tick duration (adjust based on speed of mood)
-	let frameDuration = 180;
+	let frameDuration = reducedMotion ? 360 : 180;
 	if (currentMood === "working") {
 		frameDuration = 100; // run faster
 	} else if (currentMood === "talking") {
@@ -371,8 +379,10 @@ function animate(timestamp) {
 	}
 	petContainer.style.transform = transformStr;
 
-	// Render canvas frame
-	if (spritesheetLoaded) {
+	// Render canvas frame, skipping drawImage when the frame is unchanged.
+	const drawKey = `${row}:${currentFrame}:${Math.round(posX * 10)}:${Math.round(translateY * 10)}`;
+	if (spritesheetLoaded && drawKey !== animate.lastDrawKey) {
+		animate.lastDrawKey = drawKey;
 		ctx.clearRect(0, 0, canvas.width, canvas.height);
 
 		const frameWidth = spritesheetImage.width / ATLAS_COLS;
