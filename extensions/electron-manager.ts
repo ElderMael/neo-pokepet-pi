@@ -365,7 +365,7 @@ export function broadcastState(): void {
 		description: payload.description,
 		mood: payload.mood,
 		message: payload.message,
-		energy: payload.energy,
+		energy: Math.round(payload.energy),
 		nick: payload.nick,
 		lastIntent: payload.lastIntent,
 		personality: payload.personality,
@@ -383,6 +383,7 @@ export function broadcastState(): void {
 }
 
 let lastSpawnAt = 0;
+let spritesheetPetMemo: { slug: string; fingerprint: string; pet: ReturnType<typeof loadLocalPetdexPet> } | undefined;
 let fastExitCount = 0;
 let intentionalStop = false;
 
@@ -627,12 +628,29 @@ export function startElectronManager(): void {
 			if (req.method !== "GET") return deny(405, "Method Not Allowed");
 			if (!hasToken) return deny(401, "Unauthorized");
 			if (!origin || !isAllowedOrigin(origin, serverPort)) return deny(403, "Forbidden");
-			const pet = loadLocalPetdexPet(state.imagePetSlug);
+			let pet = spritesheetPetMemo?.slug === state.imagePetSlug ? spritesheetPetMemo.pet : undefined;
 			let sheetStat: ReturnType<typeof statSync> | undefined;
-			try {
-				sheetStat = statSync(pet?.spritesheetPath ?? "");
-			} catch {
-				sheetStat = undefined;
+			if (!pet) {
+				pet = loadLocalPetdexPet(state.imagePetSlug);
+				try {
+					sheetStat = statSync(pet?.spritesheetPath ?? "");
+				} catch {
+					sheetStat = undefined;
+				}
+				if (pet && sheetStat)
+					spritesheetPetMemo = {
+						slug: state.imagePetSlug,
+						fingerprint: `${sheetStat.size}-${Math.floor(sheetStat.mtimeMs)}`,
+						pet,
+					};
+			} else {
+				try {
+					sheetStat = statSync(pet.spritesheetPath);
+				} catch {
+					sheetStat = undefined;
+				}
+				if (sheetStat && `${sheetStat.size}-${Math.floor(sheetStat.mtimeMs)}` !== spritesheetPetMemo!.fingerprint)
+					pet = loadLocalPetdexPet(state.imagePetSlug);
 			}
 			if (pet && sheetStat?.isFile() && sheetStat.size <= 32 * 1024 * 1024) {
 				const ext = pet.spritesheetPath.endsWith(".png") ? "png" : "webp";

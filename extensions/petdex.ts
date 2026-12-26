@@ -216,23 +216,23 @@ export function invalidatePetCache(slug?: string): void {
 }
 export function loadLocalPetdexPet(slug: string): PetdexPet | undefined {
 	const safeSlug = slug.trim();
+	// Fingerprint first: a hit needs no dir resolution at all.
+	const hit = petCache.get(safeSlug);
+	if (hit) {
+		try {
+			if (
+				sameFingerprint(fingerprintOf(join(hit.pet.dir, "pet.json")), hit.petJson) &&
+				sameFingerprint(fingerprintOf(hit.pet.spritesheetPath), hit.spritesheet) &&
+				hashFile(join(hit.pet.dir, "pet.json")) === hit.petJsonHash &&
+				hashFile(hit.pet.spritesheetPath) === hit.spritesheetHash
+			)
+				return hit.pet;
+		} catch {
+			/* fall through */
+		}
+	}
 	const dir = resolvePetdexPetDir(PETDEX_PETS_DIR, safeSlug);
 	if (!dir) return undefined;
-	try {
-		const hit = petCache.get(safeSlug);
-		if (
-			hit &&
-			hit.pet.dir === dir &&
-			sameFingerprint(fingerprintOf(join(dir, "pet.json")), hit.petJson) &&
-			sameFingerprint(fingerprintOf(hit.pet.spritesheetPath), hit.spritesheet) &&
-			hashFile(join(dir, "pet.json")) === hit.petJsonHash &&
-			hashFile(hit.pet.spritesheetPath) === hit.spritesheetHash
-		)
-			return hit.pet;
-	} catch {
-		/* fall through */
-	}
-
 	const petJsonPath = join(dir, "pet.json");
 	if (!existsSync(petJsonPath)) return undefined;
 
@@ -312,12 +312,14 @@ function isManifestCacheFresh(): boolean {
 }
 
 let manifestMemo: { mtimeMs: number; size: number; data: PetdexManifest } | undefined;
+let manifestMemory: { at: number; data: PetdexManifest } | undefined;
 
 /** Memoise a fresh cache read by stat fingerprint: re-read/re-parse only
  * when mtime or size changes. */
 function memoisedManifestCache(): PetdexManifest | undefined {
 	try {
 		const { mtimeMs, size } = statSync(MANIFEST_CACHE_FILE);
+		if (manifestMemory && Date.now() - manifestMemory.at < MANIFEST_CACHE_TTL_MS) return manifestMemory.data;
 		if (manifestMemo && manifestMemo.mtimeMs === mtimeMs && manifestMemo.size === size) return manifestMemo.data;
 	} catch {
 		/* fall through */
@@ -327,6 +329,7 @@ function memoisedManifestCache(): PetdexManifest | undefined {
 		try {
 			const { mtimeMs, size } = statSync(MANIFEST_CACHE_FILE);
 			manifestMemo = { mtimeMs, size, data: cached };
+			manifestMemory = { at: Date.now(), data: cached };
 		} catch {
 			/* ignore */
 		}

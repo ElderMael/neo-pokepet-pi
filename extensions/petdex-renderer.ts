@@ -179,14 +179,23 @@ export interface PixelBounds {
 	height: number;
 }
 
-export function visiblePixelBounds(data: Buffer, width: number, height: number, padding = 0): PixelBounds {
-	let minX = width;
-	let minY = height;
+export function visiblePixelBounds(
+	data: Buffer,
+	width: number,
+	height: number,
+	padding = 0,
+	offsetLeft = 0,
+	offsetTop = 0,
+	regionWidth = width,
+	regionHeight = height,
+): PixelBounds {
+	let minX = offsetLeft + regionWidth;
+	let minY = offsetTop + regionHeight;
 	let maxX = -1;
 	let maxY = -1;
 
-	for (let y = 0; y < height; y++) {
-		for (let x = 0; x < width; x++) {
+	for (let y = offsetTop; y < offsetTop + regionHeight; y++) {
+		for (let x = offsetLeft; x < offsetLeft + regionWidth; x++) {
 			const a = data[(y * width + x) * 4 + 3] ?? 0;
 			if (a < ALPHA_THRESHOLD) continue;
 			minX = Math.min(minX, x);
@@ -196,12 +205,12 @@ export function visiblePixelBounds(data: Buffer, width: number, height: number, 
 		}
 	}
 
-	if (maxX === -1 || maxY === -1) return { left: 0, top: 0, width, height };
+	if (maxX === -1 || maxY === -1) return { left: 0, top: 0, width: regionWidth, height: regionHeight };
 
-	const left = Math.max(0, minX - padding);
-	const top = Math.max(0, minY - padding);
-	const right = Math.min(width - 1, maxX + padding);
-	const bottom = Math.min(height - 1, maxY + padding);
+	const left = Math.max(offsetLeft, minX - padding) - offsetLeft;
+	const top = Math.max(offsetTop, minY - padding) - offsetTop;
+	const right = Math.min(offsetLeft + regionWidth - 1, maxX + padding) - offsetLeft;
+	const bottom = Math.min(offsetTop + regionHeight - 1, maxY + padding) - offsetTop;
 
 	return {
 		left,
@@ -288,9 +297,18 @@ export async function renderPetdexPetForColumns(
 
 	for (const frame of iterateAtlasFrames(frameWidth, frameHeight)) {
 		const state = frame.state;
-		const frameData = sliceRaw(decoded.data, decoded.info.width, frame.left, frame.top, frameWidth, frameHeight);
 		const padding = Math.max(2, Math.round(Math.min(frameWidth, frameHeight) * 0.04));
-		const bounds = visiblePixelBounds(frameData, frameWidth, frameHeight, padding);
+		// Bounds directly from decoded, offset by the frame: one slice below.
+		const bounds = visiblePixelBounds(
+			decoded.data,
+			decoded.info.width,
+			decoded.info.height,
+			padding,
+			frame.left,
+			frame.top,
+			frameWidth,
+			frameHeight,
+		);
 		const target = targetDimensions(size, safeMaxColumns, bounds.width, bounds.height, safeMaxRows);
 		const cropped = sliceRaw(
 			decoded.data,

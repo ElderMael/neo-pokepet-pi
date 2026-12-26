@@ -302,8 +302,8 @@ test("should cache detectIntent results by command", async () => {
 	// when: detecting the same command twice
 	assert.equal(detectIntent("git commit -m x"), "commit");
 	// then: the second call hits the bounded intentCache
-	assert.match(wrapper, /intentCache\.has\(cmd\)/);
-	assert.match(wrapper, /intentCache\.set\(cmd, intent\)/);
+	assert.match(wrapper, /intentCache\.has\(key\)/);
+	assert.match(wrapper, /intentCache\.set\(key, intent\)/);
 	assert.match(wrapper, /INTENT_CACHE_MAX/);
 });
 

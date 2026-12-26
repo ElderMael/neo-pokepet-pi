@@ -412,10 +412,11 @@ function detectIntentLower(x: string): Intent | undefined {
 
 /** Detect a high-level intent from a bash command string. */
 export function detectIntent(cmd: string): Intent | undefined {
-	if (intentCache.has(cmd)) return intentCache.get(cmd);
-	if (intentCache.size >= INTENT_CACHE_MAX) intentCache.clear();
-	const intent = detectIntentLower(cmd.toLowerCase());
-	intentCache.set(cmd, intent);
+	const key = cmd.toLowerCase();
+	if (intentCache.has(key)) return intentCache.get(key);
+	if (intentCache.size >= INTENT_CACHE_MAX) intentCache.delete(intentCache.keys().next().value!);
+	const intent = detectIntentLower(key);
+	intentCache.set(key, intent);
 	return intent;
 }
 
