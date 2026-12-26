@@ -8,6 +8,7 @@ import { state } from "./state.ts";
 export const runtime = {
 	ctxRef: undefined as ExtensionContext | undefined,
 	animTimer: null as ReturnType<typeof setInterval> | null,
+	motionWatchdog: null as ReturnType<typeof setInterval> | null,
 	lastRendered: "",
 	lastEnergyTick: Date.now(),
 	activeImagePet: undefined as PetdexPet | undefined,

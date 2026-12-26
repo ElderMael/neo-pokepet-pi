@@ -33,7 +33,7 @@ test("should route /pet size large through buildLargeFrame", async () => {
 	const { buildLargeFrame, hasLargeArt } = await import("../extensions/sprites.ts");
 	// when checking size handling
 	// then large ASCII uses buildLargeFrame and only for known art
-	assert.match(index, /case "size":/);
+	assert.match(index, /cmd: "size"/);
 	assert.match(index, /buildLargeFrame\(state\.asciiPetKey/);
 	assert.equal(hasLargeArt("pikachu"), true);
 	assert.equal(hasLargeArt("missingno"), false);

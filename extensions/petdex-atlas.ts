@@ -72,6 +72,13 @@ export function selectPetdexState(mood: Mood, intent?: Intent): PetdexState {
 	}
 }
 
+/** One `working` contract: alternate runRight/runLeft by frame index
+ * (unless reviewing), otherwise the mood's state. */
+export function selectPetdexStateForFrame(mood: Mood, idx: number, intent?: Intent): PetdexState {
+	if (mood === "working" && intent !== "review") return idx % 2 === 0 ? "runRight" : "runLeft";
+	return selectPetdexState(mood, intent);
+}
+
 export function validateAtlasDimensions(width: number, height: number): { frameWidth: number; frameHeight: number } {
 	if (!width || !height) throw new Error("spritesheet dimensions could not be read");
 	if (width > 8192 || height > 8192 || width / PETDEX_ATLAS_COLS > 512 || height / PETDEX_ATLAS_ROWS > 512)

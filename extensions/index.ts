@@ -8,7 +8,7 @@
 import { basename } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { stopAwake } from "./awake.ts";
-import { handlePetCommand } from "./commands.ts";
+import { handlePetCommand, PET_COMMAND_DESCRIPTION } from "./commands.ts";
 import {
 	CELEBRATORY,
 	detectIntent,
@@ -35,6 +35,7 @@ import {
 	tickIntervalMs,
 } from "./pet-controller.ts";
 import { render } from "./render.ts";
+import { setRenderHook } from "./render-hook.ts";
 import { asciiMon, BALL, pick, runtime } from "./runtime.ts";
 import { applySavedState, greeting, loadSaved, logEvent, saveState, state, tierOf } from "./state.ts";
 import { prepareTerminalSprite } from "./terminal-sprite.ts";
@@ -42,6 +43,7 @@ import { prepareTerminalSprite } from "./terminal-sprite.ts";
 export { isValidKillPid, resolveUninstallTargetDir } from "./pet-controller.ts";
 
 export default function pokepetExtension(pi: ExtensionAPI) {
+	setRenderHook(render);
 	pi.on("session_start", async (_event, ctx) => {
 		runtime.ctxRef = ctx;
 		if (!ctx.hasUI) return;
@@ -81,7 +83,25 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 
 		ctx.ui.setWorkingIndicator({ frames: BALL, intervalMs: 150 });
 		ctx.ui.setWorkingVisible(true);
-		if (!runtime.animTimer) runtime.animTimer = setInterval(tick, tickIntervalMs());
+		// Re-arm the tick when the reduced-motion preference changes, instead
+		// of freezing the interval at session start.
+		let lastTickMs = tickIntervalMs();
+		const armTick = () => {
+			if (runtime.animTimer) clearInterval(runtime.animTimer);
+			runtime.animTimer = setInterval(tick, lastTickMs);
+		};
+		if (!runtime.animTimer) {
+			armTick();
+			if (!runtime.motionWatchdog) {
+				runtime.motionWatchdog = setInterval(() => {
+					const ms = tickIntervalMs();
+					if (ms !== lastTickMs) {
+						lastTickMs = ms;
+						armTick();
+					}
+				}, 1000);
+			}
+		}
 	});
 
 	pi.on("turn_start", async () => {
@@ -252,11 +272,14 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 			clearInterval(runtime.animTimer);
 			runtime.animTimer = null;
 		}
+		if (runtime.motionWatchdog) {
+			clearInterval(runtime.motionWatchdog);
+			runtime.motionWatchdog = null;
+		}
 	});
 
 	pi.registerCommand("pet", {
-		description:
-			"pet: style ascii|image|terminal | list | choose <id> | gallery [query] | install <slug> | uninstall <slug> | nick <n> | feed | limit [5h|week <n>] | awake [reason] | sleep | stats | status | ps | kill [pid] | hide | show | help",
+		description: PET_COMMAND_DESCRIPTION,
 		handler: async (args, ctx) => handlePetCommand(args, ctx),
 	});
 }

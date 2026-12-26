@@ -18,7 +18,7 @@ import {
 	iterateAtlasFrames,
 	PETDEX_STATES,
 	type PetdexState,
-	selectPetdexState,
+	selectPetdexStateForFrame,
 	validateAtlasDimensions,
 } from "./petdex-atlas.ts";
 
@@ -28,6 +28,7 @@ export {
 	PETDEX_FRAME_COUNTS,
 	PETDEX_STATES,
 	selectPetdexState,
+	selectPetdexStateForFrame,
 } from "./petdex-atlas.ts";
 
 export type { PetdexState };
@@ -68,12 +69,7 @@ const ALPHA_THRESHOLD = 16;
 export function getRenderedPetFrame(rendered: RenderedPet, mood: Mood, idx: number, intent?: Intent): string[] {
 	// working uses rows 1-2 (runRight/runLeft), alternating by idx, agreeing
 	// with the Electron renderer's direction-aware working rows.
-	const state =
-		mood === "working" && intent !== "review"
-			? idx % 2 === 0
-				? "runRight"
-				: "runLeft"
-			: selectPetdexState(mood, intent);
+	const state = selectPetdexStateForFrame(mood, idx, intent);
 	const frames = rendered.frames[state] ?? rendered.frames.idle;
 	return frames[idx % frames.length] ?? frames[0] ?? [];
 }

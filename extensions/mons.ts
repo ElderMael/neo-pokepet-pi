@@ -115,7 +115,9 @@ export const MON: Record<string, Mon> = {
 	},
 };
 
-export const EYES: Record<Mood, string[]> = {
+/** Typed eye contract: an eyes string is exactly 3 chars, e.g. "o.o". */
+export type EyesString = string & { readonly length: 3 };
+export const EYES: Record<Mood, EyesString[]> = {
 	hatch: ["o.o"],
 	idle: ["o.o", "-.-"],
 	talking: ["o.o", "O.o"],
@@ -126,10 +128,10 @@ export const EYES: Record<Mood, string[]> = {
 	sleep: ["u.u", "-.-"],
 	guard: ["◉.◉", "◔.◔", "o.o"],
 	running: ["@.@", "°.°"],
-};
+} as Record<Mood, EyesString[]>;
 
 /** Droopy, half-closed eyes used when the pet is starving (low energy). */
-export const WEAK_EYES = ["-.-", "u.u"];
+export const WEAK_EYES: EyesString[] = ["-.-", "u.u"] as EyesString[];
 
 /** Cycling thought bubble shown while the model is reasoning. */
 export const THOUGHTS = ["", " .", " ..", " ...", " 💭"];
@@ -157,7 +159,6 @@ export function swayFor(mood: Mood, idx: number, lively: boolean): number {
 }
 
 /** Typed eye contract: an eyes string is exactly 3 chars, e.g. "o.o". */
-export type EyesString = string & { readonly length: 3 };
 export function splitEyes(eyes: string): [string, string] {
 	if (eyes.length !== 3) throw new Error(`eyes string must be exactly 3 chars, got ${JSON.stringify(eyes)}`);
 	return [eyes[0]!, eyes[2]!];
@@ -183,6 +184,10 @@ export function buildFrame(mon: Mon, mood: Mood, idx: number, opts: FrameOpts = 
 
 	const pool = weak && (mood === "idle" || mood === "working" || mood === "thinking") ? WEAK_EYES : EYES[mood];
 	const e = pool[idx % pool.length]!;
+	// Validate the 3-char contract before mon.mid() consumes it.
+	const [leftEye, rightEye] = splitEyes(e);
+	void leftEye;
+	void rightEye;
 
 	let top = mon.top;
 	let mid = mon.mid(e);

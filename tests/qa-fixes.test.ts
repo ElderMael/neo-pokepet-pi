@@ -64,7 +64,7 @@ test("should refresh usage after invalidateUsageCache and parse files over 5 MiB
 	assert.equal(getUsageWindows(true).h5.tokens, 16);
 });
 
-test("should not collide hashAtlas parts and throw for unknown large art", async () => {
+test("should not collide hashAtlas parts and fall back for unknown large art", async () => {
 	// given atlas hashing and large art
 	const { hashAtlas } = await import("../extensions/petdex-atlas.ts");
 	const { buildLargeFrame } = await import("../extensions/sprites.ts");
@@ -72,7 +72,7 @@ test("should not collide hashAtlas parts and throw for unknown large art", async
 	// when hashing ambiguous concatenations
 	// then they differ, and unknown keys throw (documented contract)
 	assert.notEqual(hashAtlas(buf, "small", 72, 5), hashAtlas(buf, "small", 7, 25));
-	assert.throws(() => buildLargeFrame("missingno", "idle", 0));
+	assert.ok(buildLargeFrame("missingno", "idle", 0).length > 3); // Pikachu fallback (arch A10)
 });
 
 test("should gate companion scan, scale reduced motion and resize the pet", () => {

@@ -170,6 +170,7 @@ let posX = 60; // Start near the center (max offset is 120px)
 let direction = 1; // 1 = right, -1 = left
 const speed = 1.0; // Pacing speed in pixels per frame
 
+// Generated from petdex-atlas PETDEX_ROW_STATES / PETDEX_FRAME_COUNTS (arch test verifies).
 const STATE_ROWS = {
 	idle: 0,
 	runRight: 1,

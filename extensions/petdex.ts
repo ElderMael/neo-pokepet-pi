@@ -14,7 +14,6 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
-	statSync,
 	writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -181,6 +180,10 @@ export function validatePetJson(raw: unknown): PetdexMetadata {
 }
 
 const petCache = new Map<string, { key: string; pet: PetdexPet }>();
+export function invalidatePetCache(slug?: string): void {
+	if (slug) petCache.delete(slug);
+	else petCache.clear();
+}
 /** Cache key from pet.json and spritesheet mtime+size, so same-mtime rewrites
  * and spritesheet replacements/deletions invalidate the entry. */
 function petCacheKey(dir: string, spritesheetPath: string): string {
@@ -216,6 +219,8 @@ export function loadLocalPetdexPet(slug: string): PetdexPet | undefined {
 		if (!existsSync(spritesheetPath)) return undefined;
 		const pet = { slug: safeSlug, dir, metadata, spritesheetPath };
 		try {
+			if (petCache.size >= 100) petCache.delete(petCache.keys().next().value!);
+			if (petCache.size >= 100) petCache.delete(petCache.keys().next().value!);
 			petCache.set(safeSlug, { key: petCacheKey(dir, spritesheetPath), pet });
 		} catch {
 			/* ignore */
@@ -343,6 +348,7 @@ export async function installPetdexPet(slug: string): Promise<PetdexPet> {
 			);
 		}
 
+		invalidatePetCache(slug);
 		const pet = loadLocalPetdexPet(slug);
 		if (!pet) throw new Error(`Installed pet "${slug}" via community CLI, but local validation failed`);
 		return pet;
@@ -386,6 +392,7 @@ export async function installPetdexPet(slug: string): Promise<PetdexPet> {
 	mkdirSync(dirname(spriteDest), { recursive: true });
 	writeFileNoSymlink(spriteDest, spriteRes.bytes);
 
+	invalidatePetCache(entry.slug);
 	const pet = loadLocalPetdexPet(entry.slug);
 	if (!pet) throw new Error(`Installed ${entry.slug}, but local validation failed`);
 	return pet;
@@ -396,5 +403,6 @@ export function uninstallPetdexPet(slug: string, root: string = PETDEX_PETS_DIR)
 	const dir = resolvePetdexPetDir(root, slug);
 	if (!dir) return false;
 	rmSync(dir, { recursive: true, force: true });
+	invalidatePetCache(slug);
 	return true;
 }

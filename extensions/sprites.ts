@@ -210,11 +210,10 @@ export function hasLargeArt(monKey: string): boolean {
  * Mirrors buildFrame()'s animation language: mood eyes cycle (blink/expression),
  * the body sways/jitters per mood, and accents append per mood — all gated by
  * energy via `lively`/`weak`, so a starving pet barely moves and a full one
- * really dances. Throws for unknown keys (callers guard with `hasLargeArt`).
+ * really dances. Falls back to Pikachu art for unknown keys.
  */
 export function buildLargeFrame(monKey: string, mood: Mood, idx: number, opts: LargeFrameOpts = {}): string[] {
-	const sprite = LARGE[monKey];
-	if (!sprite) throw new Error(`No large art for ${monKey}`);
+	const sprite = LARGE[monKey] ?? LARGE.pikachu!;
 	const lively = opts.lively ?? true;
 	const weak = opts.weak ?? false;
 

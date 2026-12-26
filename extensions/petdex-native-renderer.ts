@@ -15,9 +15,10 @@ import {
 	hashAtlas,
 	iterateAtlasFrames,
 	type PetdexState,
+	selectPetdexStateForFrame,
 	validateAtlasDimensions,
 } from "./petdex-atlas.ts";
-import { PETDEX_STATES, pruneCacheDir, selectPetdexState } from "./petdex-renderer.ts";
+import { PETDEX_STATES, pruneCacheDir } from "./petdex-renderer.ts";
 
 export interface NativePetdexFrame {
 	base64: string;
@@ -178,12 +179,7 @@ export function getNativePetdexFrame(
 	idx: number,
 	intent?: Intent,
 ): NativePetdexFrame | undefined {
-	const state =
-		mood === "working" && intent !== "review"
-			? idx % 2 === 0
-				? "runRight"
-				: "runLeft"
-			: selectPetdexState(mood, intent);
+	const state = selectPetdexStateForFrame(mood, idx, intent);
 	const frames = rendered.frames[state] ?? rendered.frames.idle;
 	return frames[idx % frames.length] ?? frames[0];
 }

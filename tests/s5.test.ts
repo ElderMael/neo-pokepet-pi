@@ -11,7 +11,7 @@ test("should map working to rows 1-2 in both terminal and Electron renderers", a
 	// given the renderers
 	const { selectPetdexState } = await import("../extensions/petdex-renderer.ts");
 	const renderer = read("extensions/electron/renderer.js");
-	const native = read("extensions/petdex-native-renderer.ts");
+	const native = read("extensions/petdex-atlas.ts");
 	// when selecting working state
 	// then terminal uses runRight/runLeft (rows 1-2) and Electron is direction-aware
 	assert.equal(selectPetdexState("working"), "runRight");

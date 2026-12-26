@@ -226,9 +226,14 @@ function reapStaleCompanion(): void {
  */
 let lastCompanionScan = 0;
 let lastCompanionPids: number[] = [];
-function findCompanionPids(force = false): number[] {
+export function findCompanionPids(force = false): number[] {
 	if (!force && Date.now() - lastCompanionScan < 1000) return lastCompanionPids;
-	if (serverPort === 0) return [];
+	if (serverPort === 0) {
+		if (!force && Date.now() - lastCompanionScan < 1000) return lastCompanionPids;
+		lastCompanionScan = Date.now();
+		lastCompanionPids = [];
+		return lastCompanionPids;
+	}
 	const portArg = `--port=${serverPort}`;
 	const pids: number[] = [];
 	try {

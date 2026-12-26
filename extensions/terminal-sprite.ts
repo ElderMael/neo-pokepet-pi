@@ -6,7 +6,7 @@ import { loadLocalPetdexPet } from "./petdex.ts";
 import { type NativeRenderedPet, prepareNativePetdexPet } from "./petdex-native-renderer.ts";
 import { type RenderedPet, renderPetdexPetForColumns } from "./petdex-renderer.ts";
 import { supportsNativeImagePets, supportsTrueColorPets } from "./petdex-widget.ts";
-import { render } from "./render.ts";
+import { callRender } from "./render-hook.ts";
 import { runtime, widgetColumns } from "./runtime.ts";
 import { state } from "./state.ts";
 
@@ -55,7 +55,7 @@ export async function prepareTerminalSprite(): Promise<void> {
 		}
 		terminalSprite.petKey = { slug: pet.slug, size, cols };
 		runtime.lastRendered = "";
-		render();
+		callRender();
 	} catch (err) {
 		// Cache the failure: mark unsupported with this pet/size/width so
 		// render()/tick() does not retry and re-notify every 180 ms.

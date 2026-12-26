@@ -16,7 +16,7 @@ import {
 	resolvePetdexPetDir,
 	uninstallPetdexPet,
 } from "./petdex.ts";
-import { render } from "./render.ts";
+import { callRender } from "./render-hook.ts";
 import { asciiMon, pick, runtime } from "./runtime.ts";
 import { ENERGY_DECAY_PER_MS, saveState, state } from "./state.ts";
 import { prepareTerminalSprite, resetTerminalSprite } from "./terminal-sprite.ts";
@@ -57,7 +57,7 @@ export function setMood(mood: Mood, opts: { message?: string } = {}): void {
 	state.frameIdx = 0;
 	state.message = opts.message ?? (mood === "idle" ? pick(idlePool()) : pick(MESSAGES[mood]));
 	state.lastActivity = Date.now();
-	render();
+	callRender();
 }
 
 export function setWorkingLine(phase: Parameters<typeof workingMessage>[1], detail?: string): void {
@@ -118,7 +118,7 @@ export function tick(): void {
 		return;
 	}
 	if (state.mood === "idle" && state.frameIdx % 40 === 0) state.message = pick(idlePool());
-	render();
+	callRender();
 }
 
 export function noteEdit(): boolean {
@@ -128,9 +128,21 @@ export function noteEdit(): boolean {
 	return state.editTimes.length >= 4;
 }
 
+function normalizedQueryForCommand(query: string | undefined, limit: number, escaped: string | undefined): string {
+	if (query && escaped !== undefined) return `ps -ax -o pid,comm | grep -i -m ${limit} -F -- '${escaped}'`;
+	return `ps -ax -o pid,comm | head -n ${limit + 1}`;
+}
+
 export function getSystemProcesses(query?: string, limit = 30): { pid: number; name: string }[] {
 	try {
-		const output = execSync("ps -ax -o pid,comm", { encoding: "utf8", timeout: 2000, maxBuffer: 1024 * 1024 });
+		// Cap collection at the display limit: pipe through head (or grep -m
+		// for queries) so ps output is never fully materialised.
+		const escaped = query?.replace(/'/g, `'\\''`);
+		const output = execSync(normalizedQueryForCommand(query, limit, escaped), {
+			encoding: "utf8",
+			timeout: 2000,
+			maxBuffer: 1024 * 1024,
+		});
 		const lines = output.split("\n").slice(1); // skip header
 		const results: { pid: number; name: string }[] = [];
 		const normalizedQuery = query?.toLowerCase();
