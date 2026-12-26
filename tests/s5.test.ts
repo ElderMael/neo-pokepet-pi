@@ -39,7 +39,7 @@ test("should dedup broadcastState and showBubble by text", () => {
 	const renderer = read("extensions/electron/renderer.js");
 	// when broadcasting / showing a bubble
 	// then identical payloads/texts are skipped
-	assert.match(manager, /if \(data === lastBroadcastData\) return;/);
+	assert.match(manager, /if \(fingerprint === lastBroadcastFingerprint\) return;/);
 	assert.match(renderer, /lastBubbleText/);
 	assert.match(renderer, /setTimeout\(\(\) => \{[\s\S]*?classList\.remove\("visible"\)/);
 });

@@ -2,6 +2,7 @@ import { type ChildProcess, execFileSync, execSync, spawn } from "node:child_pro
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import {
 	closeSync,
+	createReadStream,
 	existsSync,
 	lstatSync,
 	openSync,
@@ -322,7 +323,6 @@ function getSerializedState() {
 		description: pet?.metadata.description || "",
 		nick: state.nick,
 		mood: state.mood,
-		frameIdx: state.frameIdx,
 		message: state.message,
 		energy: state.energy,
 		lastIntent: state.lastIntent,
@@ -338,12 +338,23 @@ function getSerializedState() {
 	};
 }
 
-let lastBroadcastData = "";
+let lastBroadcastFingerprint = "";
 export function broadcastState(): void {
 	if (sseClients.length === 0) return;
+	// Fingerprint only the fields that can change the payload before
+	// serialising: frameIdx ticks every 180 ms, so serialising first
+	// would never dedup. getSerializedState() omits frameIdx.
+	const fingerprint = JSON.stringify({
+		slug: state.imagePetSlug,
+		mood: state.mood,
+		message: state.message,
+		energy: state.energy,
+		nick: state.nick,
+		lastIntent: state.lastIntent,
+	});
+	if (fingerprint === lastBroadcastFingerprint) return;
+	lastBroadcastFingerprint = fingerprint;
 	const data = JSON.stringify(getSerializedState());
-	if (data === lastBroadcastData) return;
-	lastBroadcastData = data;
 	for (const client of sseClients) {
 		try {
 			client.write(`data: ${data}\n\n`);
@@ -599,10 +610,45 @@ export function startElectronManager(): void {
 			if (!hasToken) return deny(401, "Unauthorized");
 			if (!origin || !isAllowedOrigin(origin, serverPort)) return deny(403, "Forbidden");
 			const pet = loadLocalPetdexPet(state.imagePetSlug);
-			if (pet && existsSync(pet.spritesheetPath) && statSync(pet.spritesheetPath).size <= 32 * 1024 * 1024) {
+			let sheetStat: ReturnType<typeof statSync> | undefined;
+			try {
+				sheetStat = statSync(pet?.spritesheetPath ?? "");
+			} catch {
+				sheetStat = undefined;
+			}
+			if (pet && sheetStat?.isFile() && sheetStat.size <= 32 * 1024 * 1024) {
 				const ext = pet.spritesheetPath.endsWith(".png") ? "png" : "webp";
-				res.writeHead(200, { "Content-Type": `image/${ext}` });
-				res.end(readFileSync(pet.spritesheetPath));
+				const etag = `"${sheetStat.size}-${Math.floor(sheetStat.mtimeMs)}"`;
+				const lastModified = sheetStat.mtime.toUTCString();
+				const cacheHeaders = {
+					// biome-ignore lint/style/useNamingConvention: ETag is the HTTP header name
+					ETag: etag,
+					"Last-Modified": lastModified,
+					"Cache-Control": "public, max-age=31536000, immutable",
+				};
+				const ifNoneMatch = req.headers["if-none-match"];
+				const ifModifiedSince = req.headers["if-modified-since"];
+				// If-None-Match takes precedence over If-Modified-Since.
+				const notModified =
+					ifNoneMatch !== undefined
+						? ifNoneMatch.split(",").some((value) => {
+								const candidate = value.trim().replace(/^W\//, "");
+								return candidate === "*" || candidate === etag;
+							})
+						: ifModifiedSince !== undefined &&
+							!Number.isNaN(Date.parse(ifModifiedSince)) &&
+							sheetStat.mtimeMs <= Date.parse(ifModifiedSince);
+				if (notModified) {
+					res.writeHead(304, cacheHeaders);
+					res.end();
+				} else {
+					res.writeHead(200, {
+						...cacheHeaders,
+						"Content-Type": `image/${ext}`,
+						"Content-Length": sheetStat.size,
+					});
+					createReadStream(pet.spritesheetPath).pipe(res);
+				}
 			} else {
 				res.writeHead(404);
 				res.end("Not Found");

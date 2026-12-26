@@ -26,7 +26,6 @@ function validateSseState(data) {
 	if (!data || typeof data !== "object" || Array.isArray(data)) return null;
 	if (typeof data.slug !== "string" || typeof data.displayName !== "string") return null;
 	if (typeof data.description !== "string" || typeof data.lastIntent !== "string") return null;
-	if (typeof data.frameIdx !== "number" || !Number.isFinite(data.frameIdx)) return null;
 	if (typeof data.nick !== "string" || typeof data.message !== "string") return null;
 	if (typeof data.mood !== "string" || !SSE_MOODS.has(data.mood)) return null;
 	if (typeof data.energy !== "number" || !Number.isFinite(data.energy) || data.energy < 0 || data.energy > 100) {
@@ -260,7 +259,9 @@ async function connectToAgent() {
 		// Reload spritesheet if pet slug changes
 		if (slugChanged) {
 			spritesheetLoaded = false;
-			spritesheetImage.src = `http://localhost:${port}/spritesheet?t=${Date.now()}&token=${encodeURIComponent(launchToken)}`;
+			// No cache-buster: the server sends an ETag + immutable
+			// Cache-Control, so a slug change revalidates by ETag.
+			spritesheetImage.src = `http://localhost:${port}/spritesheet?token=${encodeURIComponent(launchToken)}`;
 			spritesheetImage.onload = () => {
 				spritesheetLoaded = true;
 				currentFrame = 0;

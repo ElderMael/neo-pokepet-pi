@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { get as httpGet } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const homeDir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-electron-home-"));
 process.env.HOME = homeDir;
+process.env.PI_POKEPET_PETDEX_DIR = join(homeDir, "pets");
 
 test.after(() => {
 	rmSync(homeDir, { recursive: true, force: true });
@@ -271,7 +272,7 @@ test("should validate every serialized SSE field and navigate only to index.html
 	);
 	// when inspecting it
 	// then every field getSerializedState emits is type-checked
-	for (const field of ["description", "frameIdx", "lastIntent"]) {
+	for (const field of ["description", "lastIntent"]) {
 		assert.match(validate, new RegExp(`data\\.${field}`), field);
 	}
 	// and navigation is pinned to this index.html, in top and subframes
@@ -281,6 +282,44 @@ test("should validate every serialized SSE field and navigate only to index.html
 	// and the CSP forbids plugins and base hijack
 	assert.match(html, /object-src 'none'/);
 	assert.match(html, /base-uri 'none'/);
+});
+
+test("should serve /spritesheet streamed with validators and 304 on If-None-Match", async () => {
+	// given a local pet with a spritesheet
+	const { mod, state, port } = await startManager();
+	const base = `http://127.0.0.1:${port}`;
+	const token = mod.getLaunchToken();
+	const dir = join(homeDir, "pets", "sheet-pet");
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(
+		join(dir, "pet.json"),
+		JSON.stringify({ id: "sheet-pet", displayName: "Sheet", description: "x", spritesheetPath: "spritesheet.png" }),
+	);
+	writeFileSync(join(dir, "spritesheet.png"), Buffer.from("sprite-bytes"));
+	state.imagePetSlug = "sheet-pet";
+	try {
+		// when fetching with an allowed origin
+		const firstHeaders = new Headers();
+		firstHeaders.set("Origin", "file://");
+		const first = await fetch(`${base}/spritesheet?token=${token}`, { headers: firstHeaders });
+		// then it streams with an ETag, Last-Modified and immutable caching
+		assert.equal(first.status, 200);
+		assert.equal(await first.text(), "sprite-bytes");
+		assert.match(first.headers.get("etag") ?? "", /^"\d+-\d+"$/);
+		assert.ok(first.headers.get("last-modified"));
+		assert.match(first.headers.get("cache-control") ?? "", /immutable/);
+		// when revalidating with the ETag
+		const revalidateHeaders = new Headers();
+		revalidateHeaders.set("Origin", "file://");
+		revalidateHeaders.set("If-None-Match", first.headers.get("etag")!);
+		const revalidated = await fetch(`${base}/spritesheet?token=${token}`, { headers: revalidateHeaders });
+		// then it is 304 with no body
+		assert.equal(revalidated.status, 304);
+		assert.equal(await revalidated.text(), "");
+	} finally {
+		state.imagePetSlug = "";
+		mod.stopElectronManager();
+	}
 });
 
 test("should sandbox, guard navigation and validate SSE in the Electron shell", () => {

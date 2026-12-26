@@ -75,6 +75,48 @@ test("should memoise the decoded native pet in terminalSprite on slug/size/cols"
 	assert.match(fn, /decodedKey\.cols === cols/);
 });
 
+test("should fingerprint broadcastState from slug/mood/message/energy/nick/lastIntent, dropping frameIdx", () => {
+	// given the manager and Electron renderer
+	const manager = readFileSync(join(repoRoot, "extensions/electron-manager.ts"), "utf8");
+	const renderer = readFileSync(join(repoRoot, "extensions/electron/renderer.js"), "utf8");
+	const broadcast = manager.slice(
+		manager.indexOf("export function broadcastState"),
+		manager.indexOf("let lastSpawnAt"),
+	);
+	const serialized = manager.slice(
+		manager.indexOf("function getSerializedState"),
+		manager.indexOf("let lastBroadcastFingerprint"),
+	);
+	// when broadcasting
+	// then the fingerprint is taken before serialising and frameIdx is off the wire
+	assert.match(
+		broadcast,
+		/const fingerprint = JSON\.stringify\(\{[\s\S]*?slug: state\.imagePetSlug,[\s\S]*?mood: state\.mood,[\s\S]*?message: state\.message,[\s\S]*?energy: state\.energy,[\s\S]*?nick: state\.nick,[\s\S]*?lastIntent: state\.lastIntent/,
+	);
+	assert.match(broadcast, /if \(fingerprint === lastBroadcastFingerprint\) return;/);
+	assert.doesNotMatch(serialized, /frameIdx/);
+	assert.doesNotMatch(renderer, /data\.frameIdx/);
+	// and the renderer drops the ?t= cache-buster
+	assert.doesNotMatch(renderer, /spritesheet\?t=/);
+});
+
+test("should stream /spritesheet with ETag/Last-Modified and immutable Cache-Control", () => {
+	// given the /spritesheet handler
+	const manager = readFileSync(join(repoRoot, "extensions/electron-manager.ts"), "utf8");
+	const handler = manager.slice(
+		manager.indexOf('if (url.pathname === "/spritesheet")'),
+		manager.indexOf('if (url.pathname === "/action/feed")'),
+	);
+	// when serving the spritesheet
+	// then it streams with validators and 304s, never re-reading the whole file
+	assert.match(handler, /createReadStream\(pet\.spritesheetPath\)\.pipe\(res\)/);
+	assert.match(handler, /ETag: etag/);
+	assert.match(handler, /"Last-Modified": lastModified/);
+	assert.match(handler, /"Cache-Control": "public, max-age=31536000, immutable"/);
+	assert.match(handler, /res\.writeHead\(304/);
+	assert.doesNotMatch(handler, /readFileSync\(pet\.spritesheetPath\)/);
+});
+
 test("should resolve the pet dir once and hash no file on a cache hit", () => {
 	// given the loadLocalPetdexPet source
 	const src = readFileSync(join(repoRoot, "extensions/petdex.ts"), "utf8");
