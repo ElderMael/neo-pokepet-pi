@@ -139,8 +139,14 @@ export const PET_COMMANDS: PetCommandDef[] = [
 		handler: async (ctx, value) => {
 			const query = value.toLowerCase();
 			const manifest = await fetchPetdexManifest();
-			const pets = manifest.pets
-				.filter((pet) => !query || `${pet.slug} ${pet.displayName} ${pet.kind ?? ""}`.toLowerCase().includes(query))
+			// Lowercase each haystack once, before filtering.
+			const searchable = manifest.pets.map((pet) => ({
+				pet,
+				haystack: `${pet.slug} ${pet.displayName} ${pet.kind ?? ""}`.toLowerCase(),
+			}));
+			const pets = searchable
+				.filter(({ haystack }) => !query || haystack.includes(query))
+				.map(({ pet }) => pet)
 				.slice(0, 20);
 			if (pets.length === 0) return ctx.ui.notify(`No Petdex gallery pets matched "${value}".`, "info");
 			return ctx.ui.notify(`Petdex gallery:\n${pets.map(formatGalleryPet).join("\n")}`, "info");

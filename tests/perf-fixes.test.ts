@@ -360,3 +360,83 @@ test("should return undefined for a long command with no intent marker", async (
 	// then: it is undefined, found by pre-checks without scanning markers
 	assert.equal(detectIntent(cmd), undefined);
 });
+
+test("should serve a fresh manifest cache without fetching, refetch when stale", async () => {
+	// given: a manifest cache file, fresh then stale, and a counting fetch
+	const { fetchPetdexManifest, MANIFEST_CACHE_TTL_MS } = await import("../extensions/petdex.ts");
+	const cacheFile = join(petsDir, "pokepet-manifest.json");
+	const cached = {
+		pets: [
+			{
+				slug: "cached-pet",
+				displayName: "Cached",
+				spritesheetUrl: "https://x.test/s.png",
+				petJsonUrl: "https://x.test/p.json",
+			},
+			{
+				slug: "../evil",
+				displayName: "Evil",
+				spritesheetUrl: "https://x.test/s.png",
+				petJsonUrl: "https://x.test/p.json",
+			},
+		],
+	};
+	let fetches = 0;
+	const originalFetch = globalThis.fetch;
+	globalThis.fetch = (async () => {
+		fetches++;
+		return new Response(
+			JSON.stringify({
+				pets: [
+					{
+						slug: "fresh-pet",
+						displayName: "Fresh",
+						spritesheetUrl: "https://x.test/s.png",
+						petJsonUrl: "https://x.test/p.json",
+					},
+				],
+			}),
+			{ status: 200 },
+		);
+	}) as typeof fetch;
+	try {
+		// when: the cache is fresh
+		writeFileSync(cacheFile, JSON.stringify(cached));
+		// then: it is served normalized (invalid dropped) with no fetch
+		assert.deepEqual(
+			(await fetchPetdexManifest()).pets.map((pet) => pet.slug),
+			["cached-pet"],
+		);
+		assert.equal(fetches, 0);
+		// when: the cache is older than the TTL
+		const stale = new Date(Date.now() - MANIFEST_CACHE_TTL_MS - 1);
+		utimesSync(cacheFile, stale, stale);
+		// then: it refetches and writes the fetched manifest back compactly
+		assert.deepEqual(
+			(await fetchPetdexManifest()).pets.map((pet) => pet.slug),
+			["fresh-pet"],
+		);
+		assert.equal(fetches, 1);
+		const written = readFileSync(cacheFile, "utf8");
+		assert.equal(written, JSON.stringify(JSON.parse(written)));
+		assert.equal(written.includes("\n  "), false);
+	} finally {
+		globalThis.fetch = originalFetch;
+		rmSync(cacheFile, { force: true });
+	}
+});
+
+test("should look up install entries in a slug Map built once", () => {
+	// given: installPetdexPet and gallery filter sources
+	const src = readFileSync(join(repoRoot, "extensions/petdex.ts"), "utf8");
+	const install = src.slice(src.indexOf("export async function installPetdexPet"), src.indexOf("/** Delete a pet dir"));
+	const commands = readFileSync(join(repoRoot, "extensions/commands.ts"), "utf8");
+	const gallery = commands.slice(commands.indexOf('cmd: "gallery"'), commands.indexOf('cmd: "install"'));
+	// when: counting lookups and haystack builds
+	// then: install uses one Map, and gallery lowercases each haystack once
+	assert.match(install, /new Map\(manifest\.pets\.map\(/);
+	assert.match(install, /bySlug\.get\(slug\)/);
+	assert.equal(install.includes(".find((pet) => pet.slug === slug)"), false);
+	assert.match(gallery, /haystack:.*\.toLowerCase\(\)/);
+	assert.equal((gallery.match(/\.toLowerCase\(\)/g) ?? []).length, 2); // query + one haystack build
+});

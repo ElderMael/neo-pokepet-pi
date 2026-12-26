@@ -256,7 +256,58 @@ const MANIFEST_CACHE_FILE = process.env.PI_POKEPET_PETDEX_DIR
 	? join(process.env.PI_POKEPET_PETDEX_DIR, "pokepet-manifest.json")
 	: join(homedir(), ".pi", "agent", "pokepet-manifest.json");
 
+export const MANIFEST_CACHE_TTL_MS = 5 * 60_000;
+
+/** Filter raw entries to usable ones before mapping, so invalid entries
+ * never allocate a mapped pet. */
+function normalizeManifest(rawData: unknown): PetdexManifest {
+	if (!isRecord(rawData) || !Array.isArray(rawData.pets)) throw new Error("manifest response is invalid");
+	return {
+		generatedAt: cleanString(rawData.generatedAt) || undefined,
+		total: typeof rawData.total === "number" ? rawData.total : rawData.pets.length,
+		pets: rawData.pets
+			.filter(
+				(pet): pet is Record<string, unknown> =>
+					isRecord(pet) &&
+					isValidSlug(cleanString(pet.slug)) &&
+					Boolean(cleanString(pet.displayName)) &&
+					Boolean(cleanString(pet.spritesheetUrl)) &&
+					Boolean(cleanString(pet.petJsonUrl)),
+			)
+			.map((pet) => ({
+				slug: cleanString(pet.slug),
+				displayName: cleanString(pet.displayName),
+				kind: cleanString(pet.kind) || undefined,
+				submittedBy: cleanString(pet.submittedBy) || undefined,
+				spritesheetUrl: cleanString(pet.spritesheetUrl),
+				petJsonUrl: cleanString(pet.petJsonUrl),
+				zipUrl: cleanString(pet.zipUrl) || null,
+			})),
+	};
+}
+
+function isManifestCacheFresh(): boolean {
+	try {
+		return Date.now() - statSync(MANIFEST_CACHE_FILE).mtimeMs < MANIFEST_CACHE_TTL_MS;
+	} catch {
+		return false;
+	}
+}
+
+function readManifestCache(): PetdexManifest | undefined {
+	try {
+		return normalizeManifest(JSON.parse(readFileSync(MANIFEST_CACHE_FILE, "utf8")) as unknown);
+	} catch {
+		return undefined;
+	}
+}
+
 export async function fetchPetdexManifest(): Promise<PetdexManifest> {
+	// Cache first: a fresh file avoids the network entirely.
+	if (isManifestCacheFresh()) {
+		const cached = readManifestCache();
+		if (cached) return cached;
+	}
 	let rawData: unknown;
 	try {
 		assertHttpUrl(PETDEX_MANIFEST_URL);
@@ -269,39 +320,16 @@ export async function fetchPetdexManifest(): Promise<PetdexManifest> {
 
 		try {
 			mkdirSync(dirname(MANIFEST_CACHE_FILE), { recursive: true });
-			writeFileNoSymlink(MANIFEST_CACHE_FILE, JSON.stringify(rawData, null, 2));
+			writeFileNoSymlink(MANIFEST_CACHE_FILE, JSON.stringify(rawData));
 		} catch {
 			// ignore cache write errors
 		}
 	} catch (err) {
-		if (existsSync(MANIFEST_CACHE_FILE)) {
-			try {
-				rawData = JSON.parse(readFileSync(MANIFEST_CACHE_FILE, "utf8"));
-			} catch {
-				throw err;
-			}
-		} else {
-			throw err;
-		}
+		const cached = readManifestCache();
+		if (cached) return cached;
+		throw err;
 	}
-
-	if (!isRecord(rawData) || !Array.isArray(rawData.pets)) throw new Error("manifest response is invalid");
-	return {
-		generatedAt: cleanString(rawData.generatedAt) || undefined,
-		total: typeof rawData.total === "number" ? rawData.total : rawData.pets.length,
-		pets: rawData.pets
-			.filter(isRecord)
-			.map((pet) => ({
-				slug: cleanString(pet.slug),
-				displayName: cleanString(pet.displayName),
-				kind: cleanString(pet.kind) || undefined,
-				submittedBy: cleanString(pet.submittedBy) || undefined,
-				spritesheetUrl: cleanString(pet.spritesheetUrl),
-				petJsonUrl: cleanString(pet.petJsonUrl),
-				zipUrl: cleanString(pet.zipUrl) || null,
-			}))
-			.filter((pet) => isValidSlug(pet.slug) && pet.displayName && pet.spritesheetUrl && pet.petJsonUrl),
-	};
+	return normalizeManifest(rawData);
 }
 
 function extFromUrlOrType(url: string, contentType: string | null): ".webp" | ".png" {
@@ -325,7 +353,8 @@ async function downloadBytes(
 export async function installPetdexPet(slug: string): Promise<PetdexPet> {
 	if (!isValidSlug(slug)) throw new Error(`Invalid pet slug "${slug}"`);
 	const manifest = await fetchPetdexManifest();
-	const entry = manifest.pets.find((pet) => pet.slug === slug);
+	const bySlug = new Map(manifest.pets.map((pet) => [pet.slug, pet]));
+	const entry = bySlug.get(slug);
 	if (!entry) {
 		console.log(
 			`[neo-pokepet-pi] Pet "${slug}" not found in Petdex manifest. Trying community CLI install via npx codex-pets...`,
