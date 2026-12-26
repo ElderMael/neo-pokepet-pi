@@ -111,6 +111,8 @@ export interface CustomBarConfig {
 	id: string;
 	label: string;
 	source: string;
+	/** Window override in minutes (ignored for `energy`); max 30 days. */
+	window?: number;
 	cap?: number;
 	cells?: number;
 	glyphs?: { filled: string; empty: string };
@@ -246,7 +248,8 @@ function resolveCustomBar(raw: unknown): CustomBarConfig | undefined {
 	const source = boundedString(raw.source, MAX_LABEL_LENGTH);
 	if (!id || !label || !source) return undefined;
 	const bar: CustomBarConfig = { id, label, source };
-	if (isFiniteNumber(raw.cap) && raw.cap > 0) bar.cap = raw.cap;
+	if (isFiniteNumber(raw.window) && raw.window > 0 && raw.window <= 43200) bar.window = raw.window;
+	if (isFiniteNumber(raw.cap) && raw.cap > 0 && raw.cap <= 1e12) bar.cap = raw.cap;
 	if (isBoundedCells(raw.cells)) bar.cells = raw.cells;
 	if (isRecord(raw.glyphs)) {
 		const filled = boundedString(raw.glyphs.filled, MAX_GLYPH_LENGTH);

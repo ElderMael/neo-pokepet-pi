@@ -139,6 +139,33 @@ Truecolor is used when `COLORTERM`/`TERM` advertises it,
 else 256 colours. With no config the meter is
 byte-identical to v0.2.10.
 
+Custom bars are a `customBars` array in the same file,
+rendered through the same themed bar:
+
+```json
+{
+  "customBars": [
+    { "id": "cost", "label": "cost", "source": "costH5", "cap": 10, "cells": 6 },
+    { "id": "last-hour", "label": "1h", "source": "h5", "window": 60, "cap": 2000000, "cells": 6 }
+  ]
+}
+```
+
+Each entry needs `id`, `label` and `source`
+(`energy`, `h5`, `week`, `costH5`, `costWeek`),
+and may set `window` (minutes, up to 30 days,
+ignored for `energy`), `cap`, `cells`,
+`glyphs`, `thresholds` and `visible`. `window`
+and `cap` override the 5h/weekly window and the
+`/pet limit` caps per bar, still from local
+session logs; cost bars show `$`. An entry with
+`id` `energy`, `h5` or `week` replaces that
+built-in; others append in array order. Rows
+hold three bars and overflow wraps to a second
+meter row, never drops. Unknown `source`
+skips the bar with a warning. `bars.colors`
+falls back by bar `id`, then by `source`.
+
 Per-pet message packs live in `messages.pets` in the
 same file, keyed by slug (`asciiPetKey` for ASCII
 pets, `imagePetSlug` for Petdex pets):

@@ -23,7 +23,9 @@ export interface NativePetWidgetOptions {
 	imageId: number;
 	size: RenderSize;
 	statusLines: string[];
-	meterLine: string;
+	meterLine?: string;
+	/** S6 overflow rows; defaults to `[meterLine]`. */
+	meterLines?: string[];
 	terminalRows?: number;
 	/** Zoom multiplier on the preset; defaults to 1.0 (v0.2.10). */
 	zoom?: number;
@@ -84,7 +86,10 @@ export function buildNativePetWidget(options: NativePetWidgetOptions): Component
 		},
 		{ widthPx: options.frame.width, heightPx: options.frame.height },
 	);
-	const status = [...options.statusLines, options.meterLine].map((line) => new Text(line, 1, 0));
+	const status = [
+		...options.statusLines,
+		...(options.meterLines ?? (options.meterLine ? [options.meterLine] : [])),
+	].map((line) => new Text(line, 1, 0));
 	// `above` puts status first; `below` and the documented
 	// native `left`/`right` fallback keep status after the image.
 	if (options.position === "above") for (const line of status) widget.addChild(line);

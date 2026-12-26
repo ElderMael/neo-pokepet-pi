@@ -5,6 +5,7 @@
 import { statSync } from "node:fs";
 import { bar, c, dim } from "./colors.ts";
 import { type BarsConfig, clampZoom, loadConfig, usesLargeArt } from "./config.ts";
+import { BARS_PER_ROW, type CustomBarConfig, customBarValue, resolveCustomBars } from "./custom-bars.ts";
 import { orderPetLines } from "./dialog.ts";
 import { broadcastState, launchElectron, shouldUseAsciiFallback, stopElectron } from "./electron-manager.ts";
 import { buildFrame, MOOD_COLOR } from "./mons.ts";
@@ -84,20 +85,93 @@ export function themedBar(
 		: c(usageBarColor(pct, thresholds), rendered);
 }
 
-/** One compact line: energy + 5h + weekly usage bars, kept on a single row. */
+function energySegment(
+	cells: number,
+	glyphs: BarsConfig["glyphs"],
+	color: string | number | undefined,
+	theme: ThemeSource,
+): string {
+	const rendered = bar(state.energy, cells, glyphs);
+	return `${c(203, "\u2665")}${color !== undefined && resolveColor(color, theme) !== undefined ? colorizeValue(color, theme, rendered) : dim(rendered)} ${dim(String(Math.round(state.energy)))}`;
+}
+
+function usageSegment(
+	label: string,
+	pct: number,
+	cells: number,
+	glyphs: BarsConfig["glyphs"],
+	color: string | number | undefined,
+	theme: ThemeSource,
+	thresholds: { pct: number }[],
+	suffix: string,
+): string {
+	return `${dim(label)} ${themedBar(pct, cells, glyphs, color, theme, thresholds)} ${dim(suffix)}`;
+}
+
+/** Segment for one resolved custom bar, through `themedBar`. */
+function customSegment(barDef: CustomBarConfig, bars: BarsConfig, theme: ThemeSource): string {
+	const { value, pct } = customBarValue(barDef);
+	const glyphs = barDef.glyphs ?? bars.glyphs;
+	const thresholds = barDef.thresholds ?? bars.thresholds;
+	const color = bars.colors[barDef.id] ?? bars.colors[barDef.source];
+	const cells = barDef.cells ?? (barDef.source === "week" ? bars.cells.week : bars.cells.h5);
+	if (barDef.source === "energy") return energySegment(cells, glyphs, color, theme);
+	const suffix =
+		barDef.source === "costH5" || barDef.source === "costWeek" ? `$${value.toFixed(2)}` : `${Math.round(pct)}%`;
+	return usageSegment(barDef.label, pct, cells, glyphs, color, theme, thresholds, suffix);
+}
+
+/** Meter rows: built-ins first (replaced by id), custom bars appended in order, wrapped by `BARS_PER_ROW`, never dropped. */
+export function statusMeterLines(
+	bars: BarsConfig = loadConfig().bars,
+	theme: ThemeSource = resolveLiveTheme(bars.theme) ?? {},
+	customBars: CustomBarConfig[] = loadConfig().customBars,
+	warn?: (message: string) => void,
+): string[] {
+	const { bars: resolved, warnings } = resolveCustomBars(customBars);
+	for (const warning of warnings) warn?.(warning);
+	const byId = new Map(resolved.map((barDef) => [barDef.id, barDef]));
+	const segments: string[] = [];
+	for (const id of ["energy", "h5", "week"] as const) {
+		const replacement = byId.get(id);
+		if (replacement) {
+			segments.push(customSegment(replacement, bars, theme));
+			continue;
+		}
+		if (id === "energy") segments.push(energySegment(bars.cells.energy, bars.glyphs, bars.colors.energy, theme));
+		else {
+			const usage = getUsageWindows();
+			const window = id === "h5" ? usage.h5 : usage.week;
+			const pct = usagePct(window.tokens, id === "h5" ? state.cap5h : state.capWeek);
+			segments.push(
+				usageSegment(
+					id === "h5" ? "5h" : "wk",
+					pct,
+					id === "h5" ? bars.cells.h5 : bars.cells.week,
+					bars.glyphs,
+					bars.colors[id],
+					theme,
+					bars.thresholds,
+					`${Math.round(pct)}%`,
+				),
+			);
+		}
+	}
+	for (const barDef of resolved)
+		if (!["energy", "h5", "week"].includes(barDef.id)) segments.push(customSegment(barDef, bars, theme));
+	const rows: string[] = [];
+	for (let i = 0; i < segments.length; i += BARS_PER_ROW) rows.push(segments.slice(i, i + BARS_PER_ROW).join("  "));
+	return rows;
+}
+
+/** First meter row only; overflow lives in `statusMeterLines` (render uses that). */
 export function statusMeterLine(
 	bars: BarsConfig = loadConfig().bars,
 	theme: ThemeSource = resolveLiveTheme(bars.theme) ?? {},
+	customBars: CustomBarConfig[] = loadConfig().customBars,
+	warn?: (message: string) => void,
 ): string {
-	const u = getUsageWindows();
-	const p5 = usagePct(u.h5.tokens, state.cap5h);
-	const pW = usagePct(u.week.tokens, state.capWeek);
-	const energyColor = bars.colors.energy;
-	const energyBar = bar(state.energy, bars.cells.energy, bars.glyphs);
-	const energy = `${c(203, "\u2665")}${energyColor !== undefined && resolveColor(energyColor, theme) !== undefined ? colorizeValue(energyColor, theme, energyBar) : dim(energyBar)} ${dim(String(Math.round(state.energy)))}`;
-	const five = `${dim("5h")} ${themedBar(p5, bars.cells.h5, bars.glyphs, bars.colors.h5, theme, bars.thresholds)} ${dim(`${Math.round(p5)}%`)}`;
-	const week = `${dim("wk")} ${themedBar(pW, bars.cells.week, bars.glyphs, bars.colors.week, theme, bars.thresholds)} ${dim(`${Math.round(pW)}%`)}`;
-	return `${energy}  ${five}  ${week}`;
+	return statusMeterLines(bars, theme, customBars, warn)[0] ?? "";
 }
 
 export function renderAsciiFrame(): string[] {
@@ -152,8 +226,8 @@ export function render(): void {
 
 		const nameColor = 117;
 		const status = statusLines(nameColor, "Petdex", messageColor, maxColumns);
-		const meter = statusMeterLine();
-		const extras = [...status, meter];
+		const meterLines = statusMeterLines();
+		const extras = [...status, ...meterLines];
 
 		if (terminalSprite.nativePet) {
 			const frame = getNativePetdexFrame(
@@ -185,7 +259,7 @@ export function render(): void {
 							imageId,
 							size: state.size,
 							statusLines: status,
-							meterLine: meter,
+							meterLines,
 							terminalRows: process.stdout.rows,
 							zoom,
 							position: dialog.position,
@@ -219,7 +293,7 @@ export function render(): void {
 			const nameColor = 117;
 			const tag = "Petdex";
 			const status = statusLines(nameColor, tag, messageColor, maxColumns);
-			const lines = orderPetLines([], [...status, statusMeterLine()], dialog.position);
+			const lines = orderPetLines([], [...status, ...statusMeterLines()], dialog.position);
 			const signature = ["text:electron", dialog.position, ...lines].join("\n");
 			if (signature === runtime.lastRendered) return;
 			runtime.lastRendered = signature;
@@ -263,6 +337,7 @@ export function render(): void {
 		state.cap5h,
 		state.capWeek,
 		JSON.stringify(barsConfig),
+		JSON.stringify(loadConfig().customBars),
 		JSON.stringify(dialog),
 		liveThemeStat,
 		process.env.COLORTERM,
@@ -277,7 +352,7 @@ export function render(): void {
 	const nameColor = m.color;
 	const tag = m.tag;
 	const status = statusLines(nameColor, tag, messageColor, maxColumns);
-	const lines = orderPetLines(renderAsciiFrame(), [...status, statusMeterLine()], dialog.position);
+	const lines = orderPetLines(renderAsciiFrame(), [...status, ...statusMeterLines()], dialog.position);
 
 	const signature = ["text:ascii", state.size, zoom, dialog.position, ...lines].join("\n");
 	if (signature === runtime.lastRendered) return;

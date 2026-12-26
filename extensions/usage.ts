@@ -21,8 +21,10 @@ import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
 const SESSIONS_DIR = process.env.PI_POKEPET_SESSIONS_DIR || join(homedir(), ".pi", "agent", "sessions");
-const FIVE_HOURS_MS = 5 * 3600 * 1000;
-const WEEK_MS = 7 * 86_400 * 1000;
+export const FIVE_HOURS_MS = 5 * 3600 * 1000;
+export const WEEK_MS = 7 * 86_400 * 1000;
+/** Longest custom-bar window (30 days), still read from local logs. */
+export const MAX_WINDOW_MS = 30 * 86_400 * 1000;
 const CACHE_TTL_MS = 60_000;
 const MAX_FILE_CACHE = 5000;
 const MAX_SESSION_FILES = 5000;
@@ -52,6 +54,7 @@ interface LogEntry {
 }
 
 let cache: { at: number; data: UsageWindows } | null = null;
+const windowCache = new Map<number, { at: number; data: UsageWindow }>();
 
 export function listSessionFiles(): string[] {
 	const out: string[] = [];
@@ -84,7 +87,7 @@ interface ParsedEntry {
 	tokens: number;
 	cost: number;
 }
-const fileCache = new Map<string, { mtimeMs: number; size: number; cutoff: number; entries: ParsedEntry[] }>();
+const fileCache = new Map<string, { mtimeMs: number; size: number; horizon: number; entries: ParsedEntry[] }>();
 
 /** Read lines in 1 MiB chunks so arbitrarily large session files are parsed
  * instead of dropped, without materialising the whole file at once. */
@@ -118,11 +121,14 @@ function* readLinesChunked(file: string): Generator<string> {
 	}
 }
 
-export function parseFile(file: string, now: number): ParsedEntry[] {
+/** Parse entries at least `horizonMs` back (default 7d). A cache hit
+ * needs a stored horizon >= the requested one, else it re-parses. */
+export function parseFile(file: string, now: number, horizonMs = WEEK_MS): ParsedEntry[] {
+	const horizon = Number.isFinite(horizonMs) && horizonMs > 0 ? horizonMs : WEEK_MS;
 	const stat = statSync(file);
-	const cutoff = now - WEEK_MS;
+	const cutoff = now - horizon;
 	const hit = fileCache.get(file);
-	if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) {
+	if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size && hit.horizon >= horizon) {
 		// Refresh LRU position so recently used files survive eviction.
 		fileCache.delete(file);
 		fileCache.set(file, hit);
@@ -143,33 +149,36 @@ export function parseFile(file: string, now: number): ParsedEntry[] {
 		} catch {}
 	}
 	while (fileCache.size >= MAX_FILE_CACHE) fileCache.delete(fileCache.keys().next().value!);
-	fileCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, cutoff, entries });
+	fileCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, horizon, entries });
 	return entries;
 }
 
-function computeUsage(now: number): UsageWindows {
-	const h5: UsageWindow = { tokens: 0, cost: 0 };
-	const week: UsageWindow = { tokens: 0, cost: 0 };
-
+/** Tokens + cost in one window of `windowMs` from local logs (cached briefly per window). */
+export function getUsageWindow(windowMs: number, force = false, now = Date.now()): UsageWindow {
+	if (!Number.isFinite(windowMs) || windowMs <= 0) return { tokens: 0, cost: 0 };
+	const key = Math.min(windowMs, MAX_WINDOW_MS);
+	if (!force) {
+		const hit = windowCache.get(key);
+		if (hit && now - hit.at < CACHE_TTL_MS) return hit.data;
+	}
+	const data: UsageWindow = { tokens: 0, cost: 0 };
 	for (const file of listSessionFiles()) {
 		let entries: ParsedEntry[];
 		try {
-			entries = parseFile(file, now);
+			entries = parseFile(file, now, key);
 		} catch {
 			entries = [];
 		}
 		for (const e of entries) {
 			const age = now - e.t;
-			if (age < 0 || age > WEEK_MS) continue;
-			week.tokens += e.tokens;
-			week.cost += e.cost;
-			if (age <= FIVE_HOURS_MS) {
-				h5.tokens += e.tokens;
-				h5.cost += e.cost;
+			if (age >= 0 && age <= key) {
+				data.tokens += e.tokens;
+				data.cost += e.cost;
 			}
 		}
 	}
-	return { h5, week };
+	windowCache.set(key, { at: now, data });
+	return data;
 }
 
 /** Tokens + cost consumed in the last 5 hours and last 7 days (cached briefly). */
@@ -178,7 +187,7 @@ export function getUsageWindows(force = false): UsageWindows {
 	if (!force && cache && now - cache.at < CACHE_TTL_MS) return cache.data;
 	let data: UsageWindows;
 	try {
-		data = computeUsage(now);
+		data = { h5: getUsageWindow(FIVE_HOURS_MS, force, now), week: getUsageWindow(WEEK_MS, force, now) };
 	} catch {
 		data = cache?.data ?? { h5: { tokens: 0, cost: 0 }, week: { tokens: 0, cost: 0 } };
 	}
@@ -188,6 +197,7 @@ export function getUsageWindows(force = false): UsageWindows {
 
 export function invalidateUsageCache(): void {
 	cache = null;
+	windowCache.clear();
 	fileCache.clear();
 }
 

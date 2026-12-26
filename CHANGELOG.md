@@ -38,6 +38,17 @@
 
 # Changelog
 
+## 0.2.20 - S6: declarative custom bars
+
+- Added `customBars` in `neopokepetpi.json`, rendered
+  through `themedBar`: `energy`/`h5`/`week` ids replace
+  the built-ins, others append in order. Per-bar
+  `window` (minutes) and `cap` override the 5h/weekly
+  window and `/pet limit` caps from local logs; cost
+  bars show `$`. Rows hold three bars and overflow
+  wraps to a second meter row; unknown `source`
+  skips with a warning.
+
 ## 0.2.19 - S5 fixes
 
 - `loadConfig` clamps `zoom` to `0.5`–`2.0` step `0.1`
