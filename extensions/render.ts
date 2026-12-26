@@ -13,7 +13,7 @@ import { asciiMon, displayName, runtime, widgetColumns } from "./runtime.ts";
 import { buildLargeFrame, hasLargeArt } from "./sprites.ts";
 import { state } from "./state.ts";
 import { prepareTerminalSprite, terminalSprite } from "./terminal-sprite.ts";
-import { colorizeValue, resolveLiveTheme, type ThemeSource } from "./theme.ts";
+import { colorizeValue, resolveColor, resolveLiveTheme, type ThemeSource } from "./theme.ts";
 import { getUsageWindows } from "./usage.ts";
 
 let lastCheapSignature = "";
@@ -53,12 +53,18 @@ export function usagePct(used: number, cap: number): number {
 	return Math.max(0, Math.min(100, (used / Math.max(1, cap)) * 100));
 }
 
-/** Threshold colours: at/above the highest threshold 203, at/above the lowest 214, else 84. */
+/** Threshold colours: below lowest 84, lowest band 214, middle bands 226, highest 203; a single threshold maps to 214. */
 export function usageBarColor(pct: number, thresholds: { pct: number }[] = [{ pct: 70 }, { pct: 90 }]): number {
-	const pcts = thresholds.map((t) => t.pct).sort((a, b) => a - b);
-	if (!pcts.length) return 84;
-	if (pct >= pcts[pcts.length - 1]!) return 203;
-	return pct >= pcts[0]! ? 214 : 84;
+	const pcts = [
+		...new Set(
+			(Array.isArray(thresholds) ? thresholds : []).flatMap((t) => (t && Number.isFinite(t.pct) ? [t.pct] : [])),
+		),
+	].sort((a, b) => a - b);
+	if (!pcts.length || !Number.isFinite(pct)) return 84;
+	const crossed = pcts.filter((p) => pct >= p).length;
+	if (crossed === 0) return 84;
+	if (pcts.length === 1 || crossed === 1) return 214;
+	return crossed === pcts.length ? 203 : 226;
 }
 
 function themedBar(
@@ -70,7 +76,9 @@ function themedBar(
 	thresholds: { pct: number }[],
 ): string {
 	const rendered = bar(pct, cells, glyphs);
-	return color !== undefined ? colorizeValue(color, theme, rendered) : c(usageBarColor(pct, thresholds), rendered);
+	return color !== undefined && resolveColor(color, theme) !== undefined
+		? colorizeValue(color, theme, rendered)
+		: c(usageBarColor(pct, thresholds), rendered);
 }
 
 /** One compact line: energy + 5h + weekly usage bars, kept on a single row. */
@@ -82,7 +90,8 @@ export function statusMeterLine(
 	const p5 = usagePct(u.h5.tokens, state.cap5h);
 	const pW = usagePct(u.week.tokens, state.capWeek);
 	const energyColor = bars.colors.energy;
-	const energy = `${c(203, "\u2665")}${energyColor !== undefined ? colorizeValue(energyColor, theme, bar(state.energy, bars.cells.energy, bars.glyphs)) : dim(bar(state.energy, bars.cells.energy, bars.glyphs))} ${dim(String(Math.round(state.energy)))}`;
+	const energyBar = bar(state.energy, bars.cells.energy, bars.glyphs);
+	const energy = `${c(203, "\u2665")}${energyColor !== undefined && resolveColor(energyColor, theme) !== undefined ? colorizeValue(energyColor, theme, energyBar) : dim(energyBar)} ${dim(String(Math.round(state.energy)))}`;
 	const five = `${dim("5h")} ${themedBar(p5, bars.cells.h5, bars.glyphs, bars.colors.h5, theme, bars.thresholds)} ${dim(`${Math.round(p5)}%`)}`;
 	const week = `${dim("wk")} ${themedBar(pW, bars.cells.week, bars.glyphs, bars.colors.week, theme, bars.thresholds)} ${dim(`${Math.round(pW)}%`)}`;
 	return `${energy}  ${five}  ${week}`;

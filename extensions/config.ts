@@ -106,7 +106,7 @@ export function defaultConfig(): PokepetConfig {
 			glyphs: { filled: "▓", empty: "░" },
 			cells: { energy: 4, h5: 6, week: 6 },
 			thresholds: [{ pct: 70 }, { pct: 90 }],
-			colors: {},
+			colors: { energy: "accent", h5: "accent", week: "accent" },
 			theme: "live",
 		},
 		messages: { pets: {} },
@@ -122,6 +122,13 @@ const isPositiveInt = (v: unknown): v is number => Number.isInteger(v) && (v as 
 const isBoundedCells = (v: unknown): v is number => isPositiveInt(v) && v <= MAX_CELLS;
 const boundedString = (v: unknown, max: number): v is string =>
 	typeof v === "string" && v.length > 0 && v.length <= max;
+/** Glyph with control chars stripped; undefined when empty/overlong after stripping. */
+const cleanGlyph = (v: unknown): string | undefined => {
+	if (typeof v !== "string") return undefined;
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: control chars are the target
+	const clean = v.replace(/[\u0000-\u001f\u007f]/g, "");
+	return clean.length > 0 && clean.length <= MAX_GLYPH_LENGTH ? clean : undefined;
+};
 const stringArray = (v: unknown): string[] | undefined =>
 	Array.isArray(v) && v.length <= MAX_MESSAGES_PER_BUCKET && v.every((item) => boundedString(item, MAX_MESSAGE_LENGTH))
 		? [...(v as string[])]
@@ -193,8 +200,10 @@ export function resolveConfig(raw: unknown): PokepetConfig {
 
 	if (isRecord(raw.bars)) {
 		if (isRecord(raw.bars.glyphs)) {
-			if (boundedString(raw.bars.glyphs.filled, MAX_GLYPH_LENGTH)) config.bars.glyphs.filled = raw.bars.glyphs.filled;
-			if (boundedString(raw.bars.glyphs.empty, MAX_GLYPH_LENGTH)) config.bars.glyphs.empty = raw.bars.glyphs.empty;
+			const filled = cleanGlyph(raw.bars.glyphs.filled);
+			if (filled) config.bars.glyphs.filled = filled;
+			const empty = cleanGlyph(raw.bars.glyphs.empty);
+			if (empty) config.bars.glyphs.empty = empty;
 		}
 		if (isRecord(raw.bars.cells)) {
 			for (const key of ["energy", "h5", "week"] as const)

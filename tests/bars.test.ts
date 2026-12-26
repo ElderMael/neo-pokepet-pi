@@ -47,7 +47,7 @@ test("should apply custom glyphs, cells and thresholds", async () => {
 	// then glyphs/cells apply and pct 0 stays 84
 	assert.ok(got.includes("####----"), got);
 	assert.ok(got.includes(c(84, "--------")), got);
-	assert.equal(usageBarColor(50, [{ pct: 50 }]), 203);
+	assert.equal(usageBarColor(50, [{ pct: 50 }]), 214);
 	assert.equal(usageBarColor(49, [{ pct: 50 }]), 84);
 });
 
@@ -73,6 +73,80 @@ test("should resolve theme-var colours through the theme source", async () => {
 	const got = statusMeterLine(bars, theme);
 	// then the bar is wrapped in the converted accent 256 colour
 	assert.ok(got.includes("\x1b[38;5;195m"), got);
+});
+
+test("should use the gray ramp with divisor 10 and system 0-15 colours", async () => {
+	// given gray and system-colour RGB values
+	const { rgbTo256 } = await load();
+	// when converting
+	assert.equal(rgbTo256({ r: 128, g: 128, b: 128 }), 244);
+	assert.equal(rgbTo256({ r: 18, g: 18, b: 18 }), 233);
+	assert.equal(rgbTo256({ r: 8, g: 8, b: 8 }), 232);
+	assert.equal(rgbTo256({ r: 238, g: 238, b: 238 }), 255);
+	assert.equal(rgbTo256({ r: 205, g: 0, b: 0 }), 1);
+	assert.equal(rgbTo256({ r: 0, g: 0, b: 238 }), 4);
+	assert.equal(rgbTo256({ r: 229, g: 229, b: 229 }), 7);
+	assert.equal(rgbTo256({ r: 127, g: 127, b: 127 }), 8);
+	assert.equal(rgbTo256({ r: 250, g: 250, b: 250 }), 15);
+	assert.equal(rgbTo256({ r: 0, g: 0, b: 0 }), 0);
+});
+
+test("should clamp colour primitives", async () => {
+	// given out-of-range and non-finite primitives
+	const { c, fg256Prefix, fgTruecolorPrefix, rgbTo256 } = await load();
+	// when clamping
+	assert.equal(fgTruecolorPrefix({ r: 300, g: -1, b: 128.6 }), "\x1b[38;2;255;0;129m");
+	assert.equal(fg256Prefix(999), "\x1b[38;5;255m");
+	assert.equal(c(-1, "x"), "\x1b[38;5;0mx\x1b[0m");
+	assert.equal(rgbTo256({ r: 300, g: -5, b: Number.NaN }), 196);
+});
+
+test("should cap bar cells to 1-48 and strip control chars from glyphs", async () => {
+	// given oversized, zero and control-char inputs
+	const { bar } = await load();
+	// when rendering
+	assert.equal(bar(50, 100).length, 48);
+	assert.equal(bar(50, 0), "▓");
+	assert.equal(bar(50, Number.NaN).length, 4);
+	assert.equal(bar(Number.NaN, 4), "░░░░");
+	assert.equal(bar(50, 4, { filled: "\x1b#", empty: "\x00-" }), "##--");
+	assert.equal(bar(50, 4, { filled: "\x1b", empty: "\x7f" }), "▓▓░░");
+});
+
+test("should default every bar colour to accent and fall back when unresolvable", async () => {
+	// given defaults and a theme whose accent resolves
+	const { c, dim, bar, statusMeterLine, state, defaultConfig } = await load();
+	const { resolveConfig } = await import("../extensions/config.ts");
+	state.energy = 50;
+	assert.deepEqual(defaultConfig().bars.colors, { energy: "accent", h5: "accent", week: "accent" });
+	assert.deepEqual(resolveConfig({ bars: { glyphs: { filled: "\x1b#", empty: "\x00-" } } }).bars.glyphs, {
+		filled: "#",
+		empty: "-",
+	});
+	const theme = { vars: { accent: "okhsl(144.47 100.00% 84.70%)" }, colors: { accent: "accent" } };
+	// when rendering with the live theme, then with an unresolvable colour
+	const recoloured = statusMeterLine(defaultConfig().bars, theme);
+	assert.ok(recoloured.includes("\x1b[38;5;195m"), recoloured);
+	assert.ok(!recoloured.includes(dim(bar(50, 4))), recoloured);
+	const fallback = statusMeterLine(
+		{ ...defaultConfig().bars, colors: { energy: "missing", h5: "missing", week: "missing" } },
+		{},
+	);
+	assert.ok(fallback.includes(dim(bar(50, 4))), fallback);
+	assert.ok(fallback.includes(c(84, bar(0, 6))), fallback);
+});
+
+test("should map middle thresholds to 226 and a single threshold to 214", async () => {
+	// given two and three thresholds, unsorted and duplicated
+	const { usageBarColor } = await load();
+	// when checking bands
+	assert.equal(usageBarColor(49, [{ pct: 50 }]), 84);
+	assert.equal(usageBarColor(50, [{ pct: 50 }]), 214);
+	assert.equal(usageBarColor(69, [{ pct: 50 }, { pct: 70 }, { pct: 90 }]), 214);
+	assert.equal(usageBarColor(70, [{ pct: 50 }, { pct: 70 }, { pct: 90 }]), 226);
+	assert.equal(usageBarColor(89, [{ pct: 50 }, { pct: 70 }, { pct: 90 }]), 226);
+	assert.equal(usageBarColor(90, [{ pct: 50 }, { pct: 70 }, { pct: 90 }]), 203);
+	assert.equal(usageBarColor(89, [{ pct: 90 }, { pct: 70 }, { pct: 70 }]), 214);
 });
 
 test("should use custom bar glyphs in bar()", async () => {
