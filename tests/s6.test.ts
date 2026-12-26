@@ -28,8 +28,8 @@ test("should surface async spawn errors before reporting success", () => {
 });
 
 test("should route /pet size large through buildLargeFrame", async () => {
-	// given index.ts and sprites.ts
-	const index = read("extensions/index.ts");
+	// given commands.ts and render.ts
+	const index = read("extensions/commands.ts") + read("extensions/render.ts");
 	const { buildLargeFrame, hasLargeArt } = await import("../extensions/sprites.ts");
 	// when checking size handling
 	// then large ASCII uses buildLargeFrame and only for known art

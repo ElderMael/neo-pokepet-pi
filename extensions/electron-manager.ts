@@ -284,7 +284,7 @@ export function getElectronAvailability(): { status: ElectronStatus; reason: str
 }
 
 /** True when terminal visuals should be used instead of the Electron window. */
-export function shouldRenderAsciiFallback(): boolean {
+export function shouldUseAsciiFallback(): boolean {
 	return installStatus !== "ready";
 }
 
