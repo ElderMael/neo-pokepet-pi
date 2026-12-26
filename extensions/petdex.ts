@@ -5,6 +5,7 @@
  * The public gallery manifest points at the same files over HTTPS.
  */
 
+import { createHash } from "node:crypto";
 import {
 	existsSync,
 	lstatSync,
@@ -139,15 +140,26 @@ export function validatePetJson(raw: unknown): PetdexMetadata {
 	return { id, displayName, description, spritesheetPath: normalized };
 }
 
-const petCache = new Map<string, { mtimeMs: number; pet: PetdexPet }>();
+const petCache = new Map<string, { key: string; pet: PetdexPet }>();
+/** Cache key from pet.json and spritesheet mtime+size, so same-mtime rewrites
+ * and spritesheet replacements/deletions invalidate the entry. */
+function petCacheKey(dir: string, spritesheetPath: string): string {
+	// Content hash of both files: same-mtime/same-size rewrites still miss.
+	return createHash("sha256")
+		.update(readFileSync(join(dir, "pet.json")))
+		.update("\0")
+		.update(readFileSync(spritesheetPath))
+		.digest("hex");
+}
 export function loadLocalPetdexPet(slug: string): PetdexPet | undefined {
 	const safeSlug = slug.trim();
 	const dirForCache = resolvePetdexPetDir(PETDEX_PETS_DIR, safeSlug);
 	try {
 		if (dirForCache) {
-			const mtimeMs = statSync(join(dirForCache, "pet.json")).mtimeMs;
 			const hit = petCache.get(safeSlug);
-			if (hit && hit.mtimeMs === mtimeMs) return hit.pet;
+			// Re-stat both files on a hit: a missing/replaced spritesheet
+			// or a same-mtime rewrite of either file misses the cache.
+			if (hit && hit.key === petCacheKey(dirForCache, hit.pet.spritesheetPath)) return hit.pet;
 		}
 	} catch {
 		/* fall through */
@@ -164,7 +176,7 @@ export function loadLocalPetdexPet(slug: string): PetdexPet | undefined {
 		if (!existsSync(spritesheetPath)) return undefined;
 		const pet = { slug: safeSlug, dir, metadata, spritesheetPath };
 		try {
-			petCache.set(safeSlug, { mtimeMs: statSync(join(dir, "pet.json")).mtimeMs, pet });
+			petCache.set(safeSlug, { key: petCacheKey(dir, spritesheetPath), pet });
 		} catch {
 			/* ignore */
 		}

@@ -43,11 +43,19 @@ function validateSseState(data) {
 const reducedMotion =
 	window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ||
 	new URLSearchParams(window.location.search).get("reducedMotion") === "1";
-// Scale pet to window size instead of a fixed 80px.
-document.documentElement.style.setProperty(
-	"--pet-size",
-	`${Math.max(48, Math.min(140, Math.floor(window.innerWidth * 0.4)))}px`,
-);
+// Scale pet to window size instead of a fixed 80px; recompute on resize
+// and size the canvas bitmap to match the CSS size (not a fixed 64x64).
+function updatePetSize() {
+	const size = Math.max(48, Math.min(140, Math.floor(window.innerWidth * 0.4)));
+	document.documentElement.style.setProperty("--pet-size", `${size}px`);
+	const canvas = document.getElementById("pet-canvas");
+	if (canvas) {
+		canvas.width = size;
+		canvas.height = size;
+	}
+}
+updatePetSize();
+window.addEventListener("resize", updatePetSize);
 const petContainer = document.getElementById("pet-container");
 const canvas = document.getElementById("pet-canvas");
 const ctx = canvas.getContext("2d");
@@ -326,8 +334,9 @@ function animate(timestamp) {
 	const row = STATE_ROWS[animState] ?? 0;
 	const totalFrames = FRAME_COUNTS[animState] ?? 6;
 
-	// Frame tick duration (adjust based on speed of mood)
-	let frameDuration = reducedMotion ? 360 : 180;
+	// Frame tick duration (adjust based on speed of mood), then apply the
+	// reduced-motion multiplier AFTER the mood branch so it slows every mood.
+	let frameDuration = 180;
 	if (currentMood === "working") {
 		frameDuration = 100; // run faster
 	} else if (currentMood === "talking") {
@@ -339,6 +348,7 @@ function animate(timestamp) {
 	} else if (currentMood === "panic" || currentMood === "failed") {
 		frameDuration = 100; // frantic/failed
 	}
+	if (reducedMotion) frameDuration *= 2;
 
 	if (elapsed >= frameDuration) {
 		currentFrame = (currentFrame + 1) % totalFrames;

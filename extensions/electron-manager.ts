@@ -457,7 +457,7 @@ function launchElectronInner(): void {
 	// A companion bound to this server is already up (an Electron relaunch
 	// re-parented it, or a prior spawn whose handle we lost). Adopt it instead
 	// of spawning a duplicate window.
-	const existing = findCompanionPids(true);
+	const existing = findCompanionPids();
 	if (existing.length > 0) {
 		companionPid = existing[0]!;
 		writePidFile(companionPid);

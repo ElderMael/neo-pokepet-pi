@@ -101,7 +101,8 @@ export function* iterateAtlasFrames(frameWidth: number, frameHeight: number): Ge
 }
 
 export function hashAtlas(buffer: Buffer, ...parts: (string | number)[]): string {
-	const hash = createHash("sha256").update(String(CACHE_VERSION));
-	for (const part of parts) hash.update(String(part));
+	// NUL-separated parts: ("72","5") and ("7","25") must not collide.
+	const hash = createHash("sha256").update(String(CACHE_VERSION)).update("\0");
+	for (const part of parts) hash.update(String(part)).update("\0");
 	return hash.update(buffer).digest("hex").slice(0, 20);
 }

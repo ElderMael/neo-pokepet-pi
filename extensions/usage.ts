@@ -15,7 +15,7 @@
  * Results are cached for a short TTL because render() runs several times/sec.
  */
 
-import { type Dirent, readdirSync, readFileSync, statSync } from "node:fs";
+import { closeSync, type Dirent, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -79,15 +79,37 @@ interface ParsedEntry {
 	cost: number;
 }
 const fileCache = new Map<string, { mtimeMs: number; size: number; entries: ParsedEntry[] }>();
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
+/** Read lines in 1 MiB chunks so arbitrarily large session files are parsed
+ * instead of dropped, without materialising the whole file at once. */
+function* readLinesChunked(file: string): Generator<string> {
+	const fd = openSync(file, "r");
+	try {
+		const chunk = Buffer.alloc(1024 * 1024);
+		let buf = "";
+		for (;;) {
+			const n = readSync(fd, chunk, 0, chunk.length, null);
+			if (n === 0) break;
+			buf += chunk.subarray(0, n).toString("utf8");
+			let nl = buf.indexOf("\n");
+			while (nl !== -1) {
+				yield buf.slice(0, nl);
+				buf = buf.slice(nl + 1);
+				nl = buf.indexOf("\n");
+			}
+		}
+		if (buf) yield buf;
+	} finally {
+		closeSync(fd);
+	}
+}
 
 function parseFile(file: string): ParsedEntry[] {
 	const stat = statSync(file);
-	if (stat.size > MAX_FILE_BYTES) return [];
 	const hit = fileCache.get(file);
 	if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) return hit.entries;
 	const entries: ParsedEntry[] = [];
-	for (const line of readFileSync(file, "utf8").split("\n")) {
+	for (const line of readLinesChunked(file)) {
 		if (!line.includes('"usage"')) continue;
 		try {
 			const entry = JSON.parse(line) as LogEntry;
@@ -144,6 +166,7 @@ export function getUsageWindows(force = false): UsageWindows {
 
 export function invalidateUsageCache(): void {
 	cache = null;
+	fileCache.clear();
 }
 
 /** Compact token count: 9_600_000 -> "9.6M". */
