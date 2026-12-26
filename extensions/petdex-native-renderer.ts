@@ -94,7 +94,7 @@ export function readCachedNativePet(path: string): NativeRenderedPet | undefined
 	}
 }
 
-function writeCachedNativePet(path: string, rendered: NativeRenderedPet): void {
+export function writeCachedNativePet(path: string, rendered: NativeRenderedPet): void {
 	try {
 		const root = dirname(path);
 		mkdirSync(root, { recursive: true });

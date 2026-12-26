@@ -28,23 +28,28 @@ export function readPidFile(): number | null {
 		const raw = readFileSync(PID_FILE, "utf8").trim();
 		if (!/^\d+$/.test(raw)) return null;
 		const pid = Number.parseInt(raw, 10);
-		return pid > 0 ? pid : null;
+		return Number.isSafeInteger(pid) && pid >= 2 && pid <= 2147483647 ? pid : null;
 	} catch {
 		return null;
 	}
 }
 
-/** Create the PID file with O_EXCL/0600 so a symlink cannot redirect the write. */
+/** Create the PID file with O_EXCL/0600 so a symlink cannot redirect the write.
+ * Retries the unlink + `wx` pair on EEXIST, so a path recreated between the
+ * unlink and the exclusive open does not fail the write. */
 export function writePidFile(pid: number): void {
 	try {
-		let fd: number;
-		try {
-			fd = openSync(PID_FILE, "wx", 0o600);
-		} catch (err) {
-			if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-			unlinkSync(PID_FILE);
-			fd = openSync(PID_FILE, "wx", 0o600);
+		let fd: number | undefined;
+		for (let attempt = 0; attempt < 5 && fd === undefined; attempt++) {
+			try {
+				fd = openSync(PID_FILE, "wx", 0o600);
+			} catch (err) {
+				if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+				if (attempt === 4) throw err;
+				unlinkSync(PID_FILE);
+			}
 		}
+		if (fd === undefined) throw new Error("could not create PID file");
 		try {
 			writeSync(fd, String(pid));
 		} finally {
@@ -72,22 +77,31 @@ function isProcessAlive(pid: number): boolean {
 	}
 }
 
+/** True when the first script token of `argv` is exactly `mainScript`.
+ * Leading `--` Chromium switches (e.g. `--ozone-platform=x11`, stripped from
+ * `process.argv` by Electron) are skipped; a path merely containing
+ * `mainScript` as a substring or as a later argument does not count. */
+export function isMainScriptArgv(argv: string[]): boolean {
+	const script = argv.slice(1).find((token) => !token.startsWith("--"));
+	return script === mainScript;
+}
+
 /**
  * Verify a PID is actually our Electron companion before killing it, so a PID
- * recycled by an unrelated process is never reaped. Matches the full path of
- * our `main.cjs` in the process command line.
+ * recycled by an unrelated process is never reaped. Requires `argv[1]` (the
+ * first non-switch token) to be exactly our `main.cjs`.
  */
 export function isPokepetCompanion(pid: number): boolean {
 	try {
 		if (process.platform === "linux") {
-			const cmdline = readFileSync(`/proc/${pid}/cmdline`, "utf8").replace(/\0/g, " ");
-			return cmdline.includes(mainScript);
+			const cmdline = readFileSync(`/proc/${pid}/cmdline`, "utf8");
+			return isMainScriptArgv(cmdline.split("\0").filter(Boolean));
 		}
 		const out = execFileSync("ps", ["-p", String(pid), "-o", "command="], {
 			encoding: "utf8",
 			stdio: ["ignore", "pipe", "ignore"],
 		});
-		return out.includes(mainScript);
+		return isMainScriptArgv(out.trim().split(/\s+/));
 	} catch {
 		return false;
 	}
@@ -143,8 +157,9 @@ function findCompanionPids(): number[] {
 				const pid = Number.parseInt(entry, 10);
 				if (pid === process.pid) continue;
 				try {
-					const cmd = readFileSync(`/proc/${pid}/cmdline`, "utf8").replace(/\0/g, " ");
-					if (cmd.includes(mainScript) && cmd.includes(portArg) && !cmd.includes("--type=")) pids.push(pid);
+					const argv = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").filter(Boolean);
+					if (isMainScriptArgv(argv) && argv.includes(portArg) && !argv.some((t) => t.startsWith("--type=")))
+						pids.push(pid);
 				} catch {
 					/* process vanished mid-scan */
 				}
@@ -156,7 +171,9 @@ function findCompanionPids(): number[] {
 				if (!m) continue;
 				const pid = Number.parseInt(m[1]!, 10);
 				if (pid === process.pid) continue;
-				if (m[2]!.includes(mainScript) && m[2]!.includes(portArg) && !m[2]!.includes("--type=")) pids.push(pid);
+				const argv = m[2]!.split(/\s+/);
+				if (isMainScriptArgv(argv) && argv.includes(portArg) && !argv.some((t) => t.startsWith("--type=")))
+					pids.push(pid);
 			}
 		}
 	} catch {

@@ -5,7 +5,16 @@
  * The public gallery manifest points at the same files over HTTPS.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, normalize, resolve, sep } from "node:path";
 
@@ -50,12 +59,40 @@ export function isValidSlug(slug: unknown): slug is string {
 	return typeof slug === "string" && SLUG_PATTERN.test(slug);
 }
 
-/** Resolve `relativePath` inside `root`, or null if absolute or escaping it. */
+/** Realpath of `pathValue`, resolving the deepest existing ancestor when the
+ * tail does not exist yet, so a symlink in any existing component is followed. */
+function realpathOrResolve(pathValue: string): string {
+	let current = resolve(pathValue);
+	const suffix: string[] = [];
+	for (;;) {
+		try {
+			lstatSync(current);
+			break;
+		} catch {
+			const parent = dirname(current);
+			if (parent === current) break;
+			suffix.unshift(basename(current));
+			current = parent;
+		}
+	}
+	try {
+		const real = realpathSync(current);
+		return suffix.length ? join(real, ...suffix) : real;
+	} catch {
+		return resolve(pathValue);
+	}
+}
+
+/** Resolve `relativePath` strictly inside `root` (never `root` itself), or
+ * null if absolute or escaping it. Symlinks in `root` or the candidate are
+ * resolved via realpath, so a link pointing outside is rejected. */
 export function resolveContainedPath(root: string, relativePath: string): string | null {
 	if (!relativePath || isAbsolute(relativePath)) return null;
-	const rootResolved = resolve(root);
-	const candidate = resolve(rootResolved, relativePath);
-	if (candidate !== rootResolved && !candidate.startsWith(`${rootResolved}${sep}`)) return null;
+	const realRoot = realpathOrResolve(root);
+	const candidate = realpathOrResolve(resolve(realRoot, relativePath));
+	if (candidate === realRoot) return null;
+	const prefix = realRoot === sep ? sep : `${realRoot}${sep}`;
+	if (!candidate.startsWith(prefix)) return null;
 	return candidate;
 }
 
@@ -215,6 +252,7 @@ export async function installPetdexPet(slug: string): Promise<PetdexPet> {
 				const src = spritePath ? resolveContainedPath(defaultPetsDir, spritePath) : null;
 				const dst = spritePath ? resolveContainedPath(destDir, spritePath) : null;
 				if (src && dst && existsSync(src)) {
+					mkdirSync(dirname(dst), { recursive: true });
 					writeFileSync(dst, readFileSync(src));
 				} else if (existsSync(join(defaultPetsDir, "spritesheet.webp"))) {
 					writeFileSync(join(destDir, "spritesheet.webp"), readFileSync(join(defaultPetsDir, "spritesheet.webp")));

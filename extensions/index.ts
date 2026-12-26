@@ -73,7 +73,8 @@ import {
 } from "./state.ts";
 import { fmtTokens, getUsageWindows, invalidateUsageCache, parseCap } from "./usage.ts";
 
-/** `/pet kill` argument: digits only, >= 2, and not this process or its parent. */
+/** `/pet kill` argument: digits only, >= 2, safe integer <= 2147483647, and
+ * not this process or its parent. */
 export function isValidKillPid(
 	value: string,
 	selfPid: number = process.pid,
@@ -81,7 +82,7 @@ export function isValidKillPid(
 ): number | null {
 	if (!/^\d+$/.test(value)) return null;
 	const pid = Number.parseInt(value, 10);
-	if (pid < 2 || pid === selfPid || pid === parentPid) return null;
+	if (!Number.isSafeInteger(pid) || pid < 2 || pid > 2147483647 || pid === selfPid || pid === parentPid) return null;
 	return pid;
 }
 
@@ -1136,12 +1137,6 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 							const pidToKill = isValidKillPid(value);
 							if (pidToKill === null) {
 								return ctx.ui.notify("Usage: /pet kill [pid]", "error");
-							}
-							if (pidToKill === process.pid) {
-								return ctx.ui.notify(
-									"Error: Terminating the Extension Server PID is blocked to prevent crashing the agent session.",
-									"error",
-								);
 							}
 							if (status.electronPid && pidToKill === status.electronPid) {
 								stopElectron();

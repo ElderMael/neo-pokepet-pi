@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 
-const PETDEX_MANIFEST_URL = "https://petdex.crafter.run/api/manifest";
+const PETDEX_MANIFEST_URL = process.env.PI_POKEPET_PETDEX_MANIFEST_URL || "https://petdex.crafter.run/api/manifest";
 const PETDEX_PETS_DIR = process.env.PI_POKEPET_PETDEX_DIR || path.join(os.homedir(), ".codex", "pets");
 
 function isValidSlug(slug) {
@@ -19,10 +19,36 @@ function isValidSpritesheetPath(filename) {
 	return ext === ".webp" || ext === ".png";
 }
 
+function realpathOrResolve(value) {
+	let current = path.resolve(value);
+	const suffix = [];
+	for (;;) {
+		try {
+			fs.lstatSync(current);
+			break;
+		} catch {
+			const parent = path.dirname(current);
+			if (parent === current) break;
+			suffix.unshift(path.basename(current));
+			current = parent;
+		}
+	}
+	try {
+		const real = fs.realpathSync(current);
+		return suffix.length ? path.join(real, ...suffix) : real;
+	} catch {
+		return path.resolve(value);
+	}
+}
+
+// Strictly inside root (never root itself); symlinks in root or the
+// candidate are resolved via realpath so a link pointing outside is rejected.
 function resolveContained(root, relativePath) {
-	const rootResolved = path.resolve(root);
-	const candidate = path.resolve(rootResolved, relativePath);
-	return candidate === rootResolved || candidate.startsWith(`${rootResolved}${path.sep}`) ? candidate : null;
+	const realRoot = realpathOrResolve(root);
+	const candidate = realpathOrResolve(path.resolve(realRoot, relativePath));
+	if (candidate === realRoot) return null;
+	const prefix = realRoot === path.sep ? path.sep : `${realRoot}${path.sep}`;
+	return candidate.startsWith(prefix) ? candidate : null;
 }
 
 async function main() {
@@ -88,6 +114,7 @@ async function main() {
 		const spritePath = resolveContained(targetDir, filename);
 		if (!spritePath) throw new Error(`Invalid spritesheetPath "${filename}"`);
 
+		fs.mkdirSync(path.dirname(spritePath), { recursive: true });
 		fs.writeFileSync(spritePath, spriteBuffer);
 		console.log(`[neo-pokepet-pi] Successfully installed "${slug}" at ${targetDir}`);
 	} catch (err) {
