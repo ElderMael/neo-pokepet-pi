@@ -13,6 +13,9 @@ import { state } from "./state.ts";
 export const terminalSprite = {
 	ansiPet: undefined as RenderedPet | undefined,
 	nativePet: undefined as NativeRenderedPet | undefined,
+	// Decoded native pet, memoised until slug/size/cols change.
+	decodedNativePet: undefined as NativeRenderedPet | undefined,
+	decodedKey: undefined as { slug: string; size: string; cols: number } | undefined,
 	unsupported: false,
 	petKey: undefined as { slug: string; size: string; cols: number } | undefined,
 	preparing: false,
@@ -39,17 +42,32 @@ export async function prepareTerminalSprite(): Promise<void> {
 	terminalSprite.preparing = true;
 	try {
 		if (supportsNativeImagePets()) {
-			terminalSprite.nativePet = await prepareNativePetdexPet(pet);
+			if (
+				terminalSprite.decodedNativePet &&
+				terminalSprite.decodedKey?.slug === pet.slug &&
+				terminalSprite.decodedKey.size === size &&
+				terminalSprite.decodedKey.cols === cols
+			) {
+				terminalSprite.nativePet = terminalSprite.decodedNativePet;
+			} else {
+				terminalSprite.nativePet = await prepareNativePetdexPet(pet);
+				terminalSprite.decodedNativePet = terminalSprite.nativePet;
+				terminalSprite.decodedKey = { slug: pet.slug, size, cols };
+			}
 			terminalSprite.ansiPet = undefined;
 			terminalSprite.unsupported = false;
 		} else if (supportsTrueColorPets()) {
 			terminalSprite.ansiPet = await renderPetdexPetForColumns(pet, size, cols);
 			terminalSprite.nativePet = undefined;
+			terminalSprite.decodedNativePet = undefined;
+			terminalSprite.decodedKey = undefined;
 			terminalSprite.unsupported = false;
 		} else {
 			// No image protocol and no 24-bit color (e.g. macOS Terminal.app):
 			// fall back to the ASCII roster pet rendered below.
 			terminalSprite.nativePet = undefined;
+			terminalSprite.decodedNativePet = undefined;
+			terminalSprite.decodedKey = undefined;
 			terminalSprite.ansiPet = undefined;
 			terminalSprite.unsupported = true;
 		}
@@ -73,6 +91,8 @@ export async function prepareTerminalSprite(): Promise<void> {
 export function resetTerminalSprite(): void {
 	terminalSprite.ansiPet = undefined;
 	terminalSprite.nativePet = undefined;
+	terminalSprite.decodedNativePet = undefined;
+	terminalSprite.decodedKey = undefined;
 	terminalSprite.unsupported = false;
 	terminalSprite.petKey = undefined;
 }

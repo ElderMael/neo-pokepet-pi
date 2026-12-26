@@ -50,6 +50,31 @@ test("should decode the spritesheet once to raw RGBA, slicing every frame from i
 	assert.equal((fn.match(/sharp\(buffer\)\.extract/g) ?? []).length, 0);
 });
 
+test("should validate the native cache root once and join frames by basename", () => {
+	// given readCachedNativePet source
+	const src = readFileSync(join(repoRoot, "extensions/petdex-native-renderer.ts"), "utf8");
+	const fn = src.slice(
+		src.indexOf("export function readCachedNativePet"),
+		src.indexOf("export function writeCachedNativePet"),
+	);
+	// when counting containment walks in it
+	// then it resolves the root once and joins each frame by basename
+	assert.equal((fn.match(/resolveContainedPath\(/g) ?? []).length, 1);
+	assert.equal((fn.match(/join\(root, frame\.filename\)/g) ?? []).length, 1);
+});
+
+test("should memoise the decoded native pet in terminalSprite on slug/size/cols", () => {
+	// given prepareTerminalSprite source
+	const src = readFileSync(join(repoRoot, "extensions/terminal-sprite.ts"), "utf8");
+	const fn = src.slice(src.indexOf("export async function prepareTerminalSprite"));
+	// when preparing a native pet
+	// then it reuses decodedNativePet on a slug/size/cols hit
+	assert.match(fn, /decodedNativePet/);
+	assert.match(fn, /decodedKey\?\.slug === pet\.slug/);
+	assert.match(fn, /decodedKey\.size === size/);
+	assert.match(fn, /decodedKey\.cols === cols/);
+});
+
 test("should resolve the pet dir once and hash no file on a cache hit", () => {
 	// given the loadLocalPetdexPet source
 	const src = readFileSync(join(repoRoot, "extensions/petdex.ts"), "utf8");

@@ -62,7 +62,13 @@ function cacheDir(slug: string, hash: string): string {
 }
 
 function isSafeCacheFilename(filename: unknown): filename is string {
-	return typeof filename === "string" && filename !== "" && basename(filename) === filename;
+	return (
+		typeof filename === "string" &&
+		filename !== "" &&
+		filename !== "." &&
+		filename !== ".." &&
+		basename(filename) === filename
+	);
 }
 
 function cacheManifestPath(slug: string, hash: string): string {
@@ -77,7 +83,11 @@ export function readCachedNativePet(path: string): NativeRenderedPet | undefined
 		for (const k of ["frameWidth", "frameHeight"] as const)
 			if (typeof cached[k] !== "number" || !Number.isFinite(cached[k]) || cached[k] <= 0) return undefined;
 		if (!cached.frames || typeof cached.frames !== "object") return undefined;
-		const root = dirname(path);
+		// Validate the cache root once (realpath walk); frames then use a
+		// plain join + basename check, never another containment walk.
+		const resolvedManifest = resolveContainedPath(dirname(path), basename(path));
+		if (!resolvedManifest) return undefined;
+		const root = dirname(resolvedManifest);
 		const frames = {} as Record<PetdexState, NativePetdexFrame[]>;
 		for (const state of PETDEX_STATES) {
 			frames[state] = [];
@@ -92,8 +102,8 @@ export function readCachedNativePet(path: string): NativeRenderedPet | undefined
 				)
 					return undefined;
 				if (!isSafeCacheFilename(frame.filename)) return undefined;
-				const framePath = resolveContainedPath(root, frame.filename);
-				if (!framePath || !existsSync(framePath)) return undefined;
+				const framePath = join(root, frame.filename);
+				if (!existsSync(framePath)) return undefined;
 				frames[state].push({
 					...frame,
 					base64: readFileSync(framePath).toString("base64"),
