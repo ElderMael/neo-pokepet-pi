@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased - Security inputs (#1, #4, #5)
+
+- Validate Petdex slugs (`^[a-z0-9-]+$`) and resolve them inside
+  their root before any delete, install or load; validate
+  `spritesheetPath` as relative, `..`-free, `.webp`/`.png`.
+- Invoke `npx` via `execFileSync` with an argv array in
+  `extensions/petdex.ts` and `scripts/cli.js`.
+- Require `/pet kill` arguments to be digits, `>= 2`, and not
+  the current process or its parent.
+- Containment-resolve `path.txt` inside Electron's `dist`,
+  write the PID file with `O_EXCL`/0600, re-verify companions
+  with `isPokepetCompanion()` before killing, and
+  `basename()`-check native-cache filenames.
+
 ## 0.2.3 - Stop replaying old development releases on startup
 
 - Fixed pi showing the entire pre-npm `1.x` history as new changelog entries
