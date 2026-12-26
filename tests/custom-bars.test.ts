@@ -12,12 +12,13 @@ process.env.TERM = "xterm-256color";
 test.after(() => rmSync(sessionsDir, { recursive: true, force: true }));
 
 async function load() {
+	const colors = await import("../extensions/colors.ts");
 	const render = await import("../extensions/render.ts");
 	const usage = await import("../extensions/usage.ts");
 	const custom = await import("../extensions/custom-bars.ts");
 	const { state } = await import("../extensions/state.ts");
 	const { defaultConfig, resolveConfig } = await import("../extensions/config.ts");
-	return { ...render, ...usage, ...custom, state, defaultConfig, resolveConfig };
+	return { ...colors, ...render, ...usage, ...custom, state, defaultConfig, resolveConfig };
 }
 
 function entry(ageMs: number, tokens: number, cost: number): string {
@@ -150,6 +151,67 @@ test("should parse window and cap in resolveConfig and drop bad ones", async () 
 		{ id: "a", label: "A", source: "h5", window: 60, cap: 1_000_000 },
 		{ id: "b", label: "B", source: "h5" },
 	]);
+});
+
+test("should render energy through themedBar honouring pct, cap, glyphs and thresholds", async () => {
+	// given energy 50, a cap of 100 and a 50 threshold
+	const { statusMeterLines, c, state, defaultConfig } = await load();
+	state.energy = 50;
+	// when replacing energy with a #/- bar
+	const rows = statusMeterLines({ ...defaultConfig().bars, colors: {} }, {}, [
+		{
+			id: "energy",
+			label: "energy",
+			source: "energy",
+			cap: 100,
+			cells: 4,
+			glyphs: { filled: "#", empty: "-" },
+			thresholds: [{ pct: 50 }],
+		},
+	]);
+	// then 50/100 renders ##-- in the 214 band, not dim
+	assert.match(rows[0]!, /##--/);
+	assert.ok(rows[0]!.includes(c(214, "##--")), rows[0]);
+	assert.ok(rows[0]!.includes("50"), rows[0]);
+});
+
+test("should fall back to energy and week cells for energy and costWeek", async () => {
+	// given energy 4 cells and week 8 cells, distinct from h5 6
+	const { statusMeterLines, bar, c, invalidateUsageCache, state, defaultConfig } = await load();
+	state.energy = 50;
+	invalidateUsageCache();
+	const bars = { ...defaultConfig().bars, cells: { energy: 4, h5: 6, week: 8 } };
+	// when rendering energy and costWeek without per-bar cells
+	const rows = statusMeterLines(bars, {}, [
+		{ id: "energy", label: "energy", source: "energy" },
+		{ id: "cost-week", label: "cw", source: "costWeek" },
+	]);
+	// then energy uses 4 cells and costWeek uses 8, not 6
+	assert.ok(rows[0]!.includes(bar(50, 4)), rows[0]);
+	assert.ok(rows[1]!.includes(c(84, bar(0, 8))), rows[1]);
+	assert.ok(!rows[1]!.includes(c(84, bar(0, 6))), rows[1]);
+});
+
+test("should clamp customBarValue window to the single 30-day bound", async () => {
+	// given a window far beyond 30 days
+	const { customBarValue, MAX_WINDOW_MS } = await load();
+	// when valuing a bar directly, bypassing config
+	const got = customBarValue({ id: "x", label: "X", source: "h5", window: 999999 });
+	// then windowMs is the bound, not 999999 minutes
+	assert.equal(got.windowMs, MAX_WINDOW_MS);
+});
+
+test("should give cost bars pct 0 when no cap is set", async () => {
+	// given a $1 entry in the last 5h and no cap
+	const { customBarValue, invalidateUsageCache } = await load();
+	writeSessions([entry(30 * 60_000, 1000, 1.0)]);
+	invalidateUsageCache();
+	// when valuing a cost bar without a cap
+	const got = customBarValue({ id: "cost", label: "cost", source: "costH5" });
+	// then value is $1 but pct and cap are 0, not 100
+	assert.equal(got.value, 1);
+	assert.equal(got.cap, 0);
+	assert.equal(got.pct, 0);
 });
 
 test("should read a short window from local logs", async () => {

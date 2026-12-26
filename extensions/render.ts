@@ -86,13 +86,14 @@ export function themedBar(
 }
 
 function energySegment(
+	pct: number,
 	cells: number,
 	glyphs: BarsConfig["glyphs"],
 	color: string | number | undefined,
 	theme: ThemeSource,
+	thresholds: { pct: number }[],
 ): string {
-	const rendered = bar(state.energy, cells, glyphs);
-	return `${c(203, "\u2665")}${color !== undefined && resolveColor(color, theme) !== undefined ? colorizeValue(color, theme, rendered) : dim(rendered)} ${dim(String(Math.round(state.energy)))}`;
+	return `${c(203, "\u2665")}${themedBar(pct, cells, glyphs, color, theme, thresholds)} ${dim(String(Math.round(state.energy)))}`;
 }
 
 function usageSegment(
@@ -114,8 +115,14 @@ function customSegment(barDef: CustomBarConfig, bars: BarsConfig, theme: ThemeSo
 	const glyphs = barDef.glyphs ?? bars.glyphs;
 	const thresholds = barDef.thresholds ?? bars.thresholds;
 	const color = bars.colors[barDef.id] ?? bars.colors[barDef.source];
-	const cells = barDef.cells ?? (barDef.source === "week" ? bars.cells.week : bars.cells.h5);
-	if (barDef.source === "energy") return energySegment(cells, glyphs, color, theme);
+	const cells =
+		barDef.cells ??
+		(barDef.source === "energy"
+			? bars.cells.energy
+			: barDef.source === "week" || barDef.source === "costWeek"
+				? bars.cells.week
+				: bars.cells.h5);
+	if (barDef.source === "energy") return energySegment(pct, cells, glyphs, color, theme, thresholds);
 	const suffix =
 		barDef.source === "costH5" || barDef.source === "costWeek" ? `$${value.toFixed(2)}` : `${Math.round(pct)}%`;
 	return usageSegment(barDef.label, pct, cells, glyphs, color, theme, thresholds, suffix);
@@ -138,7 +145,17 @@ export function statusMeterLines(
 			segments.push(customSegment(replacement, bars, theme));
 			continue;
 		}
-		if (id === "energy") segments.push(energySegment(bars.cells.energy, bars.glyphs, bars.colors.energy, theme));
+		if (id === "energy")
+			segments.push(
+				energySegment(
+					usagePct(state.energy, 100),
+					bars.cells.energy,
+					bars.glyphs,
+					bars.colors.energy,
+					theme,
+					bars.thresholds,
+				),
+			);
 		else {
 			const usage = getUsageWindows();
 			const window = id === "h5" ? usage.h5 : usage.week;

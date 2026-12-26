@@ -13,7 +13,7 @@ import type { CustomBarConfig } from "./config.ts";
 export type { CustomBarConfig };
 
 import { state } from "./state.ts";
-import { FIVE_HOURS_MS, getUsageWindow, WEEK_MS } from "./usage.ts";
+import { FIVE_HOURS_MS, getUsageWindow, MAX_WINDOW_MINUTES, WEEK_MS } from "./usage.ts";
 
 export const CUSTOM_BAR_SOURCES = ["energy", "h5", "week", "costH5", "costWeek"] as const;
 export type CustomBarSource = (typeof CUSTOM_BAR_SOURCES)[number];
@@ -58,7 +58,9 @@ export interface CustomBarValue {
 }
 
 function pctOf(value: number, cap: number): number {
-	return Math.max(0, Math.min(100, (value / Math.max(1, cap)) * 100));
+	if (!Number.isFinite(cap) || cap <= 0) return 0;
+	if (!Number.isFinite(value)) return value > 0 ? 100 : 0;
+	return Math.max(0, Math.min(100, (value / cap) * 100));
 }
 
 function defaultWindowMs(source: CustomBarSource): number {
@@ -74,8 +76,8 @@ export function customBarValue(bar: CustomBarConfig, now = Date.now()): CustomBa
 	const source = bar.source as CustomBarSource;
 	const windowMinutes = bar.window;
 	const windowMs =
-		source !== "energy" && typeof windowMinutes === "number" && windowMinutes > 0
-			? windowMinutes * 60_000
+		source !== "energy" && typeof windowMinutes === "number" && Number.isFinite(windowMinutes) && windowMinutes > 0
+			? Math.min(windowMinutes, MAX_WINDOW_MINUTES) * 60_000
 			: defaultWindowMs(source);
 	const cap = bar.cap ?? defaultCap(source);
 	if (source === "energy") return { value: state.energy, pct: pctOf(state.energy, cap), windowMs, cap };

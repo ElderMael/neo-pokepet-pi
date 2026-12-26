@@ -38,6 +38,15 @@
 
 # Changelog
 
+## 0.2.21 - S6 fixes: bar values
+
+- Energy segments render through `themedBar`, honouring
+  pct/cap, glyphs and thresholds; `energy`/`costWeek`
+  cells fall back to the energy/week cells. The 30-day
+  window bound is single (`MAX_WINDOW_MINUTES`): config
+  drops larger windows, `customBarValue` clamps. Cost
+  bars without a cap show `pct` 0, not 100.
+
 ## 0.2.20 - S6: declarative custom bars
 
 - Added `customBars` in `neopokepetpi.json`, rendered

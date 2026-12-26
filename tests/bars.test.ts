@@ -28,7 +28,7 @@ test("should render the v0.2.10 meter byte-identically with defaults", async () 
 	// when rendering with the default (no-config) bars
 	const got = statusMeterLine(defaultConfig().bars, {});
 	// then it matches the hand-built v0.2.10 string
-	const expected = `${c(203, "\u2665")}${dim(bar(50, 4))} ${dim("50")}  ${dim("5h")} ${c(84, bar(0, 6))} ${dim("0%")}  ${dim("wk")} ${c(84, bar(0, 6))} ${dim("0%")}`;
+	const expected = `${c(203, "\u2665")}${c(84, bar(50, 4))} ${dim("50")}  ${dim("5h")} ${c(84, bar(0, 6))} ${dim("0%")}  ${dim("wk")} ${c(84, bar(0, 6))} ${dim("0%")}`;
 	assert.equal(got, expected);
 });
 
@@ -127,12 +127,12 @@ test("should default every bar colour to accent and fall back when unresolvable"
 	// when rendering with the live theme, then with an unresolvable colour
 	const recoloured = statusMeterLine(defaultConfig().bars, theme);
 	assert.ok(recoloured.includes("\x1b[38;5;195m"), recoloured);
-	assert.ok(!recoloured.includes(dim(bar(50, 4))), recoloured);
+	assert.ok(!recoloured.includes(dim(bar(50, 4))), recoloured); // energy now themedBar, not dim
 	const fallback = statusMeterLine(
 		{ ...defaultConfig().bars, colors: { energy: "missing", h5: "missing", week: "missing" } },
 		{},
 	);
-	assert.ok(fallback.includes(dim(bar(50, 4))), fallback);
+	assert.ok(fallback.includes(c(84, bar(50, 4))), fallback);
 	assert.ok(fallback.includes(c(84, bar(0, 6))), fallback);
 });
 

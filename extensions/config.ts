@@ -22,6 +22,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { MAX_WINDOW_MINUTES } from "./usage.ts";
 
 export const CONFIG_FILENAME = "neopokepetpi.json";
 export const DEFAULT_FEED_AMOUNT = 30;
@@ -248,7 +249,7 @@ function resolveCustomBar(raw: unknown): CustomBarConfig | undefined {
 	const source = boundedString(raw.source, MAX_LABEL_LENGTH);
 	if (!id || !label || !source) return undefined;
 	const bar: CustomBarConfig = { id, label, source };
-	if (isFiniteNumber(raw.window) && raw.window > 0 && raw.window <= 43200) bar.window = raw.window;
+	if (isFiniteNumber(raw.window) && raw.window > 0 && raw.window <= MAX_WINDOW_MINUTES) bar.window = raw.window;
 	if (isFiniteNumber(raw.cap) && raw.cap > 0 && raw.cap <= 1e12) bar.cap = raw.cap;
 	if (isBoundedCells(raw.cells)) bar.cells = raw.cells;
 	if (isRecord(raw.glyphs)) {

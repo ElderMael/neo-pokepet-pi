@@ -23,8 +23,10 @@ import { StringDecoder } from "node:string_decoder";
 const SESSIONS_DIR = process.env.PI_POKEPET_SESSIONS_DIR || join(homedir(), ".pi", "agent", "sessions");
 export const FIVE_HOURS_MS = 5 * 3600 * 1000;
 export const WEEK_MS = 7 * 86_400 * 1000;
-/** Longest custom-bar window (30 days), still read from local logs. */
-export const MAX_WINDOW_MS = 30 * 86_400 * 1000;
+/** Longest custom-bar window (30 days), the single bound: config
+ *  drops larger windows, `customBarValue` clamps to it. */
+export const MAX_WINDOW_MINUTES = 43200;
+export const MAX_WINDOW_MS = MAX_WINDOW_MINUTES * 60_000;
 const CACHE_TTL_MS = 60_000;
 const MAX_FILE_CACHE = 5000;
 const MAX_SESSION_FILES = 5000;
