@@ -212,6 +212,23 @@ export function visiblePixelBounds(data: Buffer, width: number, height: number, 
 	};
 }
 
+/** Copy a rectangle out of a decoded RGBA sheet; no re-decode. */
+function sliceRaw(
+	data: Buffer,
+	width: number,
+	left: number,
+	top: number,
+	cropWidth: number,
+	cropHeight: number,
+): Buffer {
+	const out = Buffer.alloc(cropWidth * cropHeight * 4);
+	for (let y = 0; y < cropHeight; y++) {
+		const src = ((top + y) * width + left) * 4;
+		data.copy(out, y * cropWidth * 4, src, src + cropWidth * 4);
+	}
+	return out;
+}
+
 export function readCachedPet(path: string): RenderedPet | undefined {
 	try {
 		if (!existsSync(path)) return undefined;
@@ -264,37 +281,38 @@ export async function renderPetdexPetForColumns(
 	const cached = readCachedPet(path);
 	if (cached) return cached;
 
-	const metadata = await sharp(buffer).metadata();
-	const { frameWidth, frameHeight } = validateAtlasDimensions(metadata.width ?? 0, metadata.height ?? 0);
+	// Decode the sheet once to raw RGBA; every frame below slices this buffer.
+	const decoded = await sharp(buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+	const { frameWidth, frameHeight } = validateAtlasDimensions(decoded.info.width, decoded.info.height);
 	const frames = {} as Record<PetdexState, string[][]>;
 	for (const state of PETDEX_STATES) frames[state] = [];
 
 	for (const frame of iterateAtlasFrames(frameWidth, frameHeight)) {
-		{
-			const state = frame.state;
-			const frameRaw = await sharp(buffer).extract(frame).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-			const padding = Math.max(2, Math.round(Math.min(frameWidth, frameHeight) * 0.04));
-			const bounds = visiblePixelBounds(frameRaw.data, frameRaw.info.width, frameRaw.info.height, padding);
-			const target = targetDimensions(size, safeMaxColumns, bounds.width, bounds.height, safeMaxRows);
-			const raw = await sharp(buffer)
-				.extract({
-					left: frame.left + bounds.left,
-					top: frame.top + bounds.top,
-					width: bounds.width,
-					height: bounds.height,
-				})
-				.resize({
-					width: target.width,
-					height: target.height,
-					fit: "contain",
-					kernel: sharp.kernel.nearest,
-					background: { r: 0, g: 0, b: 0, alpha: 0 },
-				})
-				.ensureAlpha()
-				.raw()
-				.toBuffer({ resolveWithObject: true });
-			frames[state].push(renderRgbaToAnsiLines(raw.data, raw.info.width, raw.info.height));
-		}
+		const state = frame.state;
+		const frameData = sliceRaw(decoded.data, decoded.info.width, frame.left, frame.top, frameWidth, frameHeight);
+		const padding = Math.max(2, Math.round(Math.min(frameWidth, frameHeight) * 0.04));
+		const bounds = visiblePixelBounds(frameData, frameWidth, frameHeight, padding);
+		const target = targetDimensions(size, safeMaxColumns, bounds.width, bounds.height, safeMaxRows);
+		const cropped = sliceRaw(
+			decoded.data,
+			decoded.info.width,
+			frame.left + bounds.left,
+			frame.top + bounds.top,
+			bounds.width,
+			bounds.height,
+		);
+		const raw = await sharp(cropped, { raw: { width: bounds.width, height: bounds.height, channels: 4 } })
+			.resize({
+				width: target.width,
+				height: target.height,
+				fit: "contain",
+				kernel: sharp.kernel.nearest,
+				background: { r: 0, g: 0, b: 0, alpha: 0 },
+			})
+			.ensureAlpha()
+			.raw()
+			.toBuffer({ resolveWithObject: true });
+		frames[state].push(renderRgbaToAnsiLines(raw.data, raw.info.width, raw.info.height));
 	}
 
 	const rendered: RenderedPet = {

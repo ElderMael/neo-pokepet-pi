@@ -39,6 +39,17 @@ test("should serve pet cache hits by stat only and miss on stat change", async (
 	assert.equal(loadLocalPetdexPet("perf-pet")?.metadata.displayName, "Two");
 });
 
+test("should decode the spritesheet once to raw RGBA, slicing every frame from it", () => {
+	// given the renderPetdexPetForColumns source
+	const src = readFileSync(join(repoRoot, "extensions/petdex-renderer.ts"), "utf8");
+	const fn = src.slice(src.indexOf("export async function renderPetdexPetForColumns"));
+	// when counting decodes of the sheet buffer in it
+	// then it decodes once, never probes metadata or re-extracts the sheet
+	assert.equal((fn.match(/sharp\(buffer\)/g) ?? []).length, 1);
+	assert.equal((fn.match(/\.metadata\(\)/g) ?? []).length, 0);
+	assert.equal((fn.match(/sharp\(buffer\)\.extract/g) ?? []).length, 0);
+});
+
 test("should resolve the pet dir once and hash no file on a cache hit", () => {
 	// given the loadLocalPetdexPet source
 	const src = readFileSync(join(repoRoot, "extensions/petdex.ts"), "utf8");
