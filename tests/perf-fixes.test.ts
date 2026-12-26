@@ -117,6 +117,35 @@ test("should stream /spritesheet with ETag/Last-Modified and immutable Cache-Con
 	assert.doesNotMatch(handler, /readFileSync\(pet\.spritesheetPath\)/);
 });
 
+test("should single-verify killVerifiedCompanion and reapStaleCompanion", () => {
+	// given the manager source
+	const src = readFileSync(join(repoRoot, "extensions/electron-manager.ts"), "utf8");
+	const kill = src.slice(
+		src.indexOf("export function killVerifiedCompanion"),
+		src.indexOf("function reapStaleCompanion"),
+	);
+	const reap = src.slice(src.indexOf("function reapStaleCompanion"), src.indexOf("let lastCompanionScan"));
+	// when verifying a companion PID
+	// then killVerifiedCompanion reads argv once, and reap delegates to it
+	assert.equal((kill.match(/isPokepetCompanion\(/g) ?? []).length, 1);
+	assert.equal((reap.match(/killVerifiedCompanion\(/g) ?? []).length, 1);
+	assert.equal((reap.match(/isPokepetCompanion\(/g) ?? []).length, 0);
+});
+
+test("should trust PID file + isProcessAlive before scanning /proc in findCompanionPids", () => {
+	// given the manager source
+	const src = readFileSync(join(repoRoot, "extensions/electron-manager.ts"), "utf8");
+	const fn = src.slice(src.indexOf("export function findCompanionPids"), src.indexOf("let server: Server"));
+	// when finding companions
+	// then a live, on-port PID-file entry returns before any /proc scan
+	assert.ok(fn.indexOf("readPidFile()") < fn.indexOf("isProcessAlive(pid)"));
+	assert.ok(fn.indexOf("isProcessAlive(pid)") < fn.indexOf('readdirSync("/proc")'));
+	assert.match(fn, /isProcessAlive\(pid\) && isCompanionOnPort\(pid\)/);
+	assert.match(fn, /lastCompanionPids = \[pid\];/);
+	// and the scan is only the fallback for a stale/missing/wrong-port PID
+	assert.match(src, /function isCompanionOnPort[\s\S]*?--port=\$\{serverPort\}[\s\S]*?--type=/);
+});
+
 test("should resolve the pet dir once and hash no file on a cache hit", () => {
 	// given the loadLocalPetdexPet source
 	const src = readFileSync(join(repoRoot, "extensions/petdex.ts"), "utf8");

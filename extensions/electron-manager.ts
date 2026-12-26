@@ -168,26 +168,40 @@ export function isMainScriptArgv(argv: string[]): boolean {
  * recycled by an unrelated process is never reaped. Requires `argv[1]` (the
  * first non-switch token) to be exactly our `main.cjs`.
  */
-export function isPokepetCompanion(pid: number): boolean {
+/** Read `pid`'s argv once: `/proc` on Linux, `ps` elsewhere. Null when gone. */
+function readCompanionArgv(pid: number): string[] | null {
 	try {
 		if (process.platform === "linux") {
-			const cmdline = readFileSync(`/proc/${pid}/cmdline`, "utf8");
-			return isMainScriptArgv(cmdline.split("\0").filter(Boolean));
+			return readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").filter(Boolean);
 		}
 		const out = execFileSync("ps", ["-p", String(pid), "-o", "command="], {
 			encoding: "utf8",
 			stdio: ["ignore", "pipe", "ignore"],
 		});
-		return isMainScriptArgv(out.trim().split(/\s+/));
+		return out.trim().split(/\s+/);
 	} catch {
-		return false;
+		return null;
 	}
 }
 
-/** SIGTERM `pid` only after re-verifying it is our companion. Returns true if killed. */
+export function isPokepetCompanion(pid: number): boolean {
+	const argv = readCompanionArgv(pid);
+	return argv !== null && isMainScriptArgv(argv);
+}
+
+/** True when `pid` is our companion bound to `serverPort` (not a `--type=` child). */
+function isCompanionOnPort(pid: number): boolean {
+	const argv = readCompanionArgv(pid);
+	return (
+		argv !== null &&
+		isMainScriptArgv(argv) &&
+		argv.includes(`--port=${serverPort}`) &&
+		!argv.some((t) => t.startsWith("--type="))
+	);
+}
+
+/** SIGTERM `pid` after a single verification it is our companion. Returns true if killed. */
 export function killVerifiedCompanion(pid: number): boolean {
-	if (!isPokepetCompanion(pid)) return false;
-	// Re-verify immediately before acting: a recycled PID must not be re-targeted.
 	if (!isPokepetCompanion(pid)) return false;
 	try {
 		process.kill(pid, "SIGTERM");
@@ -210,13 +224,9 @@ function reapStaleCompanion(): void {
 		clearPidFile();
 		return;
 	}
-	// Only kill a process we can positively verify is our companion, so a recycled
-	// PID is never reaped. On platforms where the command line can't be inspected
-	// (e.g. Windows), leave a live process — and its pidfile — untouched.
-	if (isPokepetCompanion(pid)) {
-		killVerifiedCompanion(pid);
-		clearPidFile();
-	}
+	// killVerifiedCompanion verifies once; leave a live non-companion —
+	// and its pidfile — untouched, so a recycled PID is never reaped.
+	if (killVerifiedCompanion(pid)) clearPidFile();
 }
 
 /**
@@ -230,9 +240,17 @@ let lastCompanionPids: number[] = [];
 export function findCompanionPids(force = false): number[] {
 	if (!force && Date.now() - lastCompanionScan < 1000) return lastCompanionPids;
 	if (serverPort === 0) {
-		if (!force && Date.now() - lastCompanionScan < 1000) return lastCompanionPids;
 		lastCompanionScan = Date.now();
 		lastCompanionPids = [];
+		return lastCompanionPids;
+	}
+	// Trust the PID file first: one liveness check plus one argv read, no
+	// `/proc` scan. Only a stale, recycled, or wrong-port PID falls through
+	// to the full scan below.
+	const pid = readPidFile();
+	if (pid !== null && pid !== process.pid && isProcessAlive(pid) && isCompanionOnPort(pid)) {
+		lastCompanionScan = Date.now();
+		lastCompanionPids = [pid];
 		return lastCompanionPids;
 	}
 	const portArg = `--port=${serverPort}`;
