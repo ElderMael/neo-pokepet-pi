@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -173,6 +173,74 @@ test("should drop the transform transition on the rAF-driven #pet-container", ()
 	// the unrelated opacity transitions intact
 	assert.doesNotMatch(container, /transition\s*:\s*transform/);
 	assert.match(html, /#speech-bubble[\s\S]*?transition: opacity/);
+});
+
+test("should prune a cache dir at most once per 60s, however often a write calls it", async () => {
+	// given a cache dir with a file older than the 7-day max age
+	const { pruneCacheDir } = await import("../extensions/petdex-renderer.ts");
+	const dir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-prune-"));
+	const now = new Date("2026-01-08T00:00:00.000Z").getTime();
+	const stale = new Date(now - 8 * 86_400_000);
+	const makeStale = (name: string) => {
+		const path = join(dir, name);
+		writeFileSync(path, "x");
+		utimesSync(path, stale, stale);
+	};
+	try {
+		makeStale("stale-1");
+		// when pruning at `now`
+		pruneCacheDir(dir, 7 * 86_400_000, 200, now);
+		// then the stale file is removed
+		assert.equal(existsSync(join(dir, "stale-1")), false);
+		// when a second stale file appears and pruning runs 1s later
+		makeStale("stale-2");
+		pruneCacheDir(dir, 7 * 86_400_000, 200, now + 1000);
+		// then the 60s guard skips the walk and the file survives
+		assert.equal(existsSync(join(dir, "stale-2")), true);
+		// when pruning runs 60s after the first prune
+		pruneCacheDir(dir, 7 * 86_400_000, 200, now + 60_000);
+		// then the guard lifts and the stale file is removed
+		assert.equal(existsSync(join(dir, "stale-2")), false);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("should unlink only the oldest fresh files when over the entry cap", async () => {
+	// given fresh files with increasing mtimes and a cap of 2
+	const { pruneCacheDir } = await import("../extensions/petdex-renderer.ts");
+	const dir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-prune-cap-"));
+	const now = new Date("2026-01-08T00:00:00.000Z").getTime();
+	try {
+		for (const [name, ageDays] of [
+			["oldest", 3],
+			["middle", 2],
+			["newest", 1],
+		] as const) {
+			const path = join(dir, name);
+			writeFileSync(path, "x");
+			const mtime = new Date(now - ageDays * 86_400_000);
+			utimesSync(path, mtime, mtime);
+		}
+		// when pruning with maxEntries 2
+		pruneCacheDir(dir, 7 * 86_400_000, 2, now);
+		// then only the oldest fresh file is unlinked, the rest stay
+		assert.equal(existsSync(join(dir, "oldest")), false);
+		assert.equal(existsSync(join(dir, "middle")), true);
+		assert.equal(existsSync(join(dir, "newest")), true);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("should sort only when fresh files exceed the entry cap", () => {
+	// given pruneCacheDir source
+	const src = readFileSync(join(repoRoot, "extensions/petdex-renderer.ts"), "utf8");
+	const fn = src.slice(src.indexOf("export function pruneCacheDir"), src.indexOf("const RESET"));
+	// when pruning
+	// then the sort (and excess unlink) is inside the over-cap guard
+	assert.equal((fn.match(/fresh\.sort/g) ?? []).length, 1);
+	assert.match(fn, /if \(fresh\.length > maxEntries\) \{[\s\S]*?fresh\.sort/);
 });
 
 test("should resolve the pet dir once and hash no file on a cache hit", () => {

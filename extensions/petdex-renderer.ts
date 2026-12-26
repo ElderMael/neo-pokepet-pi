@@ -42,7 +42,13 @@ export interface RenderedPet {
 	frames: Record<PetdexState, string[][]>;
 }
 const CACHE_DIR = join(homedir(), ".pi", "agent", "pokepet-cache", "petdex");
-export function pruneCacheDir(dir: string, maxAgeMs = 7 * 86_400_000, maxEntries = 200): void {
+const PRUNE_INTERVAL_MS = 60_000;
+const lastPruneAt = new Map<string, number>();
+export function pruneCacheDir(dir: string, maxAgeMs = 7 * 86_400_000, maxEntries = 200, now = Date.now()): void {
+	// Timestamp-guard: each cache dir is walked at most once per minute,
+	// however often a write calls this; the walk itself is O(cache).
+	if (now - (lastPruneAt.get(dir) ?? -Infinity) < PRUNE_INTERVAL_MS) return;
+	lastPruneAt.set(dir, now);
 	try {
 		const files: { path: string; mtime: number }[] = [];
 		const walk = (d: string): void => {
@@ -53,11 +59,12 @@ export function pruneCacheDir(dir: string, maxAgeMs = 7 * 86_400_000, maxEntries
 			}
 		};
 		walk(dir);
-		const now = Date.now();
 		const fresh = files.filter((f) => now - f.mtime <= maxAgeMs);
 		for (const f of files) if (now - f.mtime > maxAgeMs) unlinkSync(f.path);
-		fresh.sort((a, b) => a.mtime - b.mtime);
-		for (const f of fresh.slice(0, Math.max(0, fresh.length - maxEntries))) unlinkSync(f.path);
+		if (fresh.length > maxEntries) {
+			fresh.sort((a, b) => a.mtime - b.mtime);
+			for (const f of fresh.slice(0, fresh.length - maxEntries)) unlinkSync(f.path);
+		}
 	} catch {
 		/* best-effort */
 	}
