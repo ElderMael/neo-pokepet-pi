@@ -44,6 +44,7 @@ pi -e npm:@eldermael/neo-pokepet-pi
 /pet install <slug>          download and select a Petdex / codex-pets gallery pet
 /pet nick <nickname>         give it a nickname
 /pet feed [n]               restore energy (n sets the persistent default)
+/pet dialog <pos>           set dialog placement + position (above|below|left|right|aboveEditor|belowEditor)
 /pet limit [5h|week <n>]     show/set rolling token usage caps (e.g. 10m, 50m)
 /pet awake [reason]          keep your system from sleeping
 /pet sleep                   release keep-awake or make the pet nap
@@ -154,6 +155,24 @@ entirely. Working lines fall back to the generic
 `WORKING_BASE` plus the generic voice. Removing a
 pack restores generic lines; no other file is
 created.
+
+Dialog placement and position are two axes in
+`dialog` in the same file. `placement` is the
+only `setWidget` value (`aboveEditor` or
+`belowEditor`); `position` is relative to the
+pet, inside one widget (`above`, `below`, `left`
+or `right`). The default is `belowEditor` +
+`below`. `/pet dialog <pos>` sets both axes
+from one preset and persists them:
+`above`/`aboveEditor` → `aboveEditor` +
+`above`; `below`/`belowEditor` → `belowEditor`
++ `below`; `left`/`right` → `belowEditor` +
+the side. `above`/`below` stack the status
+lines over/under the pet art; `left`/`right`
+join the pre-rendered status lines beside
+the pet art into one row set. Native images
+have no row primitive in pi-tui, so native
+`left`/`right` fall back to the `below` stack.
 
 | pi mood | Petdex row | Description |
 | --- | --- | --- |

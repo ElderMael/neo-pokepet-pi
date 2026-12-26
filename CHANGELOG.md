@@ -38,6 +38,24 @@
 
 # Changelog
 
+## 0.2.17 - S4: dialog placement and position
+
+- Added `extensions/dialog.ts`: `dialog.placement`
+  (`aboveEditor`/`belowEditor`, the only
+  `setWidget` values) × `dialog.position`
+  (`above`/`below`/`left`/`right` relative to
+  the pet, inside one widget). All `setWidget`
+  sites use the config; default is
+  `belowEditor` + `below` (today's behaviour).
+- `left`/`right` join pre-rendered status lines
+  beside the pet art into one `Text` row set;
+  native images have no pi-tui row primitive,
+  so native `left`/`right` fall back to `below`.
+- `/pet dialog <pos>` sets both axes from one
+  preset (`above`/`below`/`left`/`right`/
+  `aboveEditor`/`belowEditor`) and persists
+  them in `neopokepetpi.json`.
+
 ## 0.2.16 - S3 fixes: pack security bounds
 
 - `boundedString` strips control chars; pack lookups use

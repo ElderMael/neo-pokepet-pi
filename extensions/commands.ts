@@ -8,6 +8,7 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { awakeInfo, awakePid, isAwake, startAwake, stopAwake } from "./awake.ts";
 import { parseFeedAmount } from "./config.ts";
 import { MESSAGES } from "./content.ts";
+import { parseDialogPreset, setDialog } from "./dialog.ts";
 import {
 	getElectronAvailability,
 	getManagerStatus,
@@ -273,6 +274,19 @@ export const PET_COMMANDS: PetCommandDef[] = [
 			runtime.lastRendered = "";
 			render();
 			return ctx.ui.notify(`Set ${is5h ? "5h" : "weekly"} cap to ${fmtTokens(cap)} tokens.`, "info");
+		},
+	},
+	{
+		cmd: "dialog",
+		usage: "/pet dialog above|below|left|right|aboveEditor|belowEditor",
+		description: "Set dialog placement and position (persisted)",
+		handler: async (ctx, value) => {
+			const preset = parseDialogPreset(value);
+			if (!preset) return ctx.ui.notify("Usage: /pet dialog above|below|left|right|aboveEditor|belowEditor", "error");
+			setDialog(value);
+			runtime.lastRendered = "";
+			render();
+			return ctx.ui.notify(`Dialog set to ${preset.placement} + ${preset.position}.`, "info");
 		},
 	},
 	{

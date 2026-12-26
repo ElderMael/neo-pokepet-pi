@@ -8,6 +8,7 @@ import {
 	type TerminalCapabilities,
 	Text,
 } from "@earendil-works/pi-tui";
+import type { DialogPosition } from "./dialog.ts";
 import type { NativePetdexFrame } from "./petdex-native-renderer.ts";
 import type { RenderSize } from "./petdex-renderer.ts";
 
@@ -23,6 +24,8 @@ export interface NativePetWidgetOptions {
 	statusLines: string[];
 	meterLine: string;
 	terminalRows?: number;
+	/** `above` stacks status first; `left`/`right` fall back to `below` (no native row). */
+	position?: DialogPosition;
 }
 
 export interface TextPetWidgetOptions {
@@ -61,21 +64,23 @@ export function nativeImageBudget(size: RenderSize, terminalRows = process.stdou
 export function buildNativePetWidget(options: NativePetWidgetOptions): Component {
 	const budget = nativeImageBudget(options.size, options.terminalRows);
 	const widget = new Container();
-	widget.addChild(
-		new Image(
-			options.frame.base64,
-			"image/png",
-			{ fallbackColor: (text) => text },
-			{
-				...budget,
-				filename: options.frame.filename,
-				imageId: options.imageId,
-			},
-			{ widthPx: options.frame.width, heightPx: options.frame.height },
-		),
+	const image = new Image(
+		options.frame.base64,
+		"image/png",
+		{ fallbackColor: (text) => text },
+		{
+			...budget,
+			filename: options.frame.filename,
+			imageId: options.imageId,
+		},
+		{ widthPx: options.frame.width, heightPx: options.frame.height },
 	);
-	for (const line of options.statusLines) widget.addChild(new Text(line, 1, 0));
-	widget.addChild(new Text(options.meterLine, 1, 0));
+	const status = [...options.statusLines, options.meterLine].map((line) => new Text(line, 1, 0));
+	// `above` puts status first; `below` and the documented
+	// native `left`/`right` fallback keep status after the image.
+	if (options.position === "above") for (const line of status) widget.addChild(line);
+	widget.addChild(image);
+	if (options.position !== "above") for (const line of status) widget.addChild(line);
 	return widget;
 }
 

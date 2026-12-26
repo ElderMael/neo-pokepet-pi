@@ -5,6 +5,7 @@
 import { statSync } from "node:fs";
 import { bar, c, dim } from "./colors.ts";
 import { type BarsConfig, loadConfig } from "./config.ts";
+import { orderPetLines } from "./dialog.ts";
 import { broadcastState, launchElectron, shouldUseAsciiFallback, stopElectron } from "./electron-manager.ts";
 import { buildFrame, MOOD_COLOR } from "./mons.ts";
 import { getNativePetdexFrame } from "./petdex-native-renderer.ts";
@@ -123,6 +124,7 @@ export function render(): void {
 		return;
 	}
 
+	const dialog = loadConfig().dialog;
 	const maxColumns = widgetColumns();
 	const m = asciiMon();
 	const messageColor =
@@ -157,7 +159,7 @@ export function render(): void {
 				state.lastIntent,
 			);
 			if (frame) {
-				const signature = ["native", state.imagePetSlug, frame.filename, ...extras].join("\n");
+				const signature = ["native", state.imagePetSlug, frame.filename, dialog.position, ...extras].join("\n");
 				if (signature === runtime.lastRendered) return;
 				runtime.lastRendered = signature;
 				lastCheapSignature = "";
@@ -172,19 +174,20 @@ export function render(): void {
 							statusLines: status,
 							meterLine: meter,
 							terminalRows: process.stdout.rows,
+							position: dialog.position,
 						}),
-					{ placement: "belowEditor" },
+					{ placement: dialog.placement },
 				);
 				return;
 			}
 		} else if (terminalSprite.ansiPet) {
 			const frameLines = getRenderedPetFrame(terminalSprite.ansiPet, state.mood, state.frameIdx, state.lastIntent);
-			const lines = [...frameLines, ...extras];
+			const lines = orderPetLines(frameLines, extras, dialog.position);
 			const signature = ["text:sprite", ...lines].join("\n");
 			if (signature === runtime.lastRendered) return;
 			runtime.lastRendered = signature;
 			lastCheapSignature = "";
-			runtime.ctxRef.ui.setWidget("pokepet", () => buildTextPetWidget({ lines }), { placement: "belowEditor" });
+			runtime.ctxRef.ui.setWidget("pokepet", () => buildTextPetWidget({ lines }), { placement: dialog.placement });
 			return;
 		}
 		// Not prepared yet — fall through to the live ASCII pet until frames are ready.
@@ -202,13 +205,13 @@ export function render(): void {
 			const nameColor = 117;
 			const tag = "Petdex";
 			const status = statusLines(nameColor, tag, messageColor, maxColumns);
-			const lines = [...status, statusMeterLine()];
-			const signature = ["text:electron", ...lines].join("\n");
+			const lines = orderPetLines([], [...status, statusMeterLine()], dialog.position);
+			const signature = ["text:electron", dialog.position, ...lines].join("\n");
 			if (signature === runtime.lastRendered) return;
 			runtime.lastRendered = signature;
 			lastCheapSignature = "";
 			runtime.ctxRef.ui.setWidget("pokepet", () => buildTextPetWidget({ lines }), {
-				placement: "belowEditor",
+				placement: dialog.placement,
 			});
 			return;
 		}
@@ -245,6 +248,7 @@ export function render(): void {
 		state.cap5h,
 		state.capWeek,
 		JSON.stringify(barsConfig),
+		JSON.stringify(dialog),
 		liveThemeStat,
 		process.env.COLORTERM,
 		process.env.TERM,
@@ -255,15 +259,13 @@ export function render(): void {
 	].join("\n");
 	if (cheapSignature === lastCheapSignature) return;
 	lastCheapSignature = cheapSignature;
-	const lines = renderAsciiFrame();
 	const nameColor = m.color;
 	const tag = m.tag;
 	const status = statusLines(nameColor, tag, messageColor, maxColumns);
-	lines.push(...status);
-	lines.push(statusMeterLine());
+	const lines = orderPetLines(renderAsciiFrame(), [...status, statusMeterLine()], dialog.position);
 
-	const signature = ["text:ascii", ...lines].join("\n");
+	const signature = ["text:ascii", dialog.position, ...lines].join("\n");
 	if (signature === runtime.lastRendered) return;
 	runtime.lastRendered = signature;
-	runtime.ctxRef.ui.setWidget("pokepet", () => buildTextPetWidget({ lines }), { placement: "belowEditor" });
+	runtime.ctxRef.ui.setWidget("pokepet", () => buildTextPetWidget({ lines }), { placement: dialog.placement });
 }

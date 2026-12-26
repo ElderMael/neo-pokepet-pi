@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+const homeDir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-dialog-home-"));
+process.env.HOME = homeDir;
+process.env.PI_POKEPET_SESSIONS_DIR = join(homeDir, "sessions");
+test.after(() => rmSync(homeDir, { recursive: true, force: true }));
+const configFile = join(homeDir, ".pi", "agent", "neopokepetpi.json");
+mkdirSync(join(homeDir, ".pi", "agent"), { recursive: true });
+
+test("should map every /pet dialog token to both axes", async () => {
+	// given tokens for each axis value
+	const { parseDialogPreset } = await import("../extensions/dialog.ts");
+	// when parsing them
+	// then placement and position are set together
+	assert.deepEqual(parseDialogPreset("above"), { placement: "aboveEditor", position: "above" });
+	assert.deepEqual(parseDialogPreset("below"), { placement: "belowEditor", position: "below" });
+	assert.deepEqual(parseDialogPreset("left"), { placement: "belowEditor", position: "left" });
+	assert.deepEqual(parseDialogPreset("right"), { placement: "belowEditor", position: "right" });
+	assert.deepEqual(parseDialogPreset("aboveEditor"), { placement: "aboveEditor", position: "above" });
+	assert.deepEqual(parseDialogPreset("belowEditor"), { placement: "belowEditor", position: "below" });
+	assert.deepEqual(parseDialogPreset(" LEFT "), { placement: "belowEditor", position: "left" });
+	assert.equal(parseDialogPreset("sideways"), null);
+	assert.equal(parseDialogPreset(""), null);
+});
+
+test("should persist both axes and preserve other fields", async () => {
+	// given a config with feed.amount 55
+	writeFileSync(configFile, JSON.stringify({ feed: { amount: 55 } }));
+	const { setDialog } = await import("../extensions/dialog.ts");
+	// when setting right
+	const result = setDialog("right", configFile);
+	// then both axes persisted, other fields kept
+	assert.deepEqual(result, { placement: "belowEditor", position: "right" });
+	const saved = JSON.parse(readFileSync(configFile, "utf8"));
+	assert.equal(saved.dialog.placement, "belowEditor");
+	assert.equal(saved.dialog.position, "right");
+	assert.equal(saved.feed.amount, 55);
+});
+
+test("should not write on an unknown dialog token", async () => {
+	// given feed.amount 42 with a pinned mtime
+	writeFileSync(configFile, JSON.stringify({ feed: { amount: 42 } }));
+	const when = new Date(2000, 0, 1);
+	utimesSync(configFile, when, when);
+	const { setDialog } = await import("../extensions/dialog.ts");
+	// when setting sideways
+	assert.equal(setDialog("sideways", configFile), null);
+	// then the file is untouched
+	assert.equal(JSON.parse(readFileSync(configFile, "utf8")).feed.amount, 42);
+});
+
+test("should order pet and status lines by position", async () => {
+	// given pet art and status lines
+	const { orderPetLines } = await import("../extensions/dialog.ts");
+	// when ordering above and below
+	// then above puts status first and below keeps pet first
+	assert.deepEqual(orderPetLines(["pet"], ["status", "meter"], "above"), ["status", "meter", "pet"]);
+	assert.deepEqual(orderPetLines(["pet"], ["status", "meter"], "below"), ["pet", "status", "meter"]);
+});
+
+test("should join status beside pet art for left and right", async () => {
+	// given short and long status lines with pet art
+	const { orderPetLines, joinSideBySide } = await import("../extensions/dialog.ts");
+	// when joining left and right
+	const left = orderPetLines(["A", "B"], ["status", "meter"], "left");
+	const right = orderPetLines(["A", "B"], ["status", "meter"], "right");
+	// then status is padded beside the art, and both sides keep every row
+	assert.deepEqual(left, ["status  A", "meter   B"]);
+	assert.deepEqual(right, ["A  status", "B  meter"]);
+	assert.deepEqual(joinSideBySide(["x"], ["1", "2", "3"]), ["x  1", "   2", "   3"]);
+});
+
+test("should pad ANSI lines by visible width, not escape length", async () => {
+	// given coloured status lines
+	const { c } = await import("../extensions/colors.ts");
+	const { joinSideBySide } = await import("../extensions/dialog.ts");
+	// when joining
+	const joined = joinSideBySide([c(84, "hi"), c(84, "longer")], ["A", "B"]);
+	// then the right column starts at the same visible column
+	assert.equal(joined[0], `${c(84, "hi")}      A`);
+	assert.equal(joined[1], `${c(84, "longer")}  B`);
+});
+
+test("should render every placement x position combo via render()", async () => {
+	// given a stubbed UI capturing setWidget, ASCII style, and a message
+	const { render } = await import("../extensions/render.ts");
+	const { runtime } = await import("../extensions/runtime.ts");
+	const { state } = await import("../extensions/state.ts");
+	const { saveConfig, loadConfig } = await import("../extensions/config.ts");
+	state.style = "ascii";
+	state.visible = true;
+	state.message = "hello dialog";
+	const captured: { opts?: { placement?: string }; lines: string[] }[] = [];
+	// biome-ignore lint/suspicious/noExplicitAny: capture setWidget factory
+	(runtime as any).ctxRef = {
+		// biome-ignore lint/style/useNamingConvention: ExtensionContext shape
+		hasUI: true,
+		ui: {
+			setWidget: (_key: string, factory: () => { render: (w: number) => string[] }, opts?: { placement?: string }) => {
+				captured.push({ opts, lines: factory().render(80) });
+			},
+		},
+	};
+	// when rendering each combo
+	for (const placement of ["aboveEditor", "belowEditor"] as const) {
+		for (const position of ["above", "below", "left", "right"] as const) {
+			const config = loadConfig(configFile);
+			config.dialog = { placement, position };
+			saveConfig(config, configFile);
+			runtime.lastRendered = "";
+			captured.length = 0;
+			render();
+			// then setWidget used the config placement and kept status + meter
+			const last = captured.at(-1);
+			assert.equal(last?.opts?.placement, placement, `${placement}/${position}`);
+			const text = last?.lines.join("\n") ?? "";
+			assert.ok(text.includes("hello dialog"), `${placement}/${position} keeps status`);
+			assert.ok(text.includes("5h") && text.includes("wk"), `${placement}/${position} keeps meter`);
+			if (position === "above") assert.ok(last?.lines[0]?.includes("hello dialog"), "above puts status first");
+			if (position === "below") assert.ok(!last?.lines[0]?.includes("hello dialog"), "below keeps pet first");
+			if (position === "left" || position === "right")
+				assert.ok(
+					last?.lines.some((line) => line.includes("hello dialog") && line.length > 10),
+					"side keeps status",
+				);
+		}
+	}
+});
+
+test("should stack status before the image only for native above", async () => {
+	// given a native frame and status
+	const { buildNativePetWidget, setNativeImageCapabilitiesForTests } = await import("../extensions/petdex-widget.ts");
+	const sharp = (await import("sharp")).default;
+	const png = await sharp({
+		create: { width: 9, height: 9, channels: 4, background: { r: 255, g: 255, b: 0, alpha: 1 } },
+	})
+		.png()
+		.toBuffer();
+	const frame = { base64: png.toString("base64"), filename: "idle-0.png", width: 9, height: 9 };
+	setNativeImageCapabilitiesForTests({ images: "kitty", trueColor: true, hyperlinks: true });
+	const above = buildNativePetWidget({
+		frame,
+		imageId: 1,
+		size: "small",
+		statusLines: ["STATUS"],
+		meterLine: "METER",
+		position: "above",
+	})
+		.render(80)
+		.join("\n");
+	const below = buildNativePetWidget({
+		frame,
+		imageId: 1,
+		size: "small",
+		statusLines: ["STATUS"],
+		meterLine: "METER",
+		position: "below",
+	})
+		.render(80)
+		.join("\n");
+	const left = buildNativePetWidget({
+		frame,
+		imageId: 1,
+		size: "small",
+		statusLines: ["STATUS"],
+		meterLine: "METER",
+		position: "left",
+	})
+		.render(80)
+		.join("\n");
+	// then above puts status before the image, left falls back to below
+	assert.ok(above.indexOf("STATUS") < above.indexOf("\x1b_G"), "above stacks status first");
+	assert.ok(below.indexOf("STATUS") > below.indexOf("\x1b_G"), "below stacks status after");
+	assert.ok(left.indexOf("STATUS") > left.indexOf("\x1b_G"), "native left falls back to below");
+});
