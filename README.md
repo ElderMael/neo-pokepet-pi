@@ -215,7 +215,13 @@ have no row primitive in pi-tui, so native
 ## Configuration: `neopokepetpi.json`
 
 All S1–S6 settings live in one file,
-`~/.pi/agent/neopokepetpi.json`. It is
+`~/.pi/agent/neopokepetpi.json`. A tracked
+complete example lives at the repo root:
+`neopokepetpi.json` (copy it there to start),
+and [`neopokepetpi.schema.json`](./neopokepetpi.schema.json)
+(JSON Schema 2020-12) describes every key,
+enum, bound and default for editors and agents.
+It is
 read on the next `render()` / command
 (cached by mtime+size+inode); there is
 no file watcher. Unknown keys are

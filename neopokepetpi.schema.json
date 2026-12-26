@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/ElderMael/neo-pokepet-pi/main/neopokepetpi.schema.json",
+  "title": "neo-pokepet-pi config",
+  "description": "User config for neo-pokepet-pi, installed at ~/.pi/agent/neopokepetpi.json. Unknown keys are ignored by the loader; an invalid value falls back per-field to the built-in default, never whole-file. Precedence: argument > config > built-in default. See README.md 'Configuration' for the human reference.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "JSON Schema pointer, for editors/agents only. Ignored by the loader."
+    },
+    "feed": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Feeding. Bare /pet feed and the Electron feed button use feed.amount; /pet feed <n> feeds n and persists it.",
+      "properties": {
+        "amount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 30,
+          "description": "Energy restored per feed, clamped 0-100."
+        }
+      }
+    },
+    "bars": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Energy / 5h / weekly bars. Config colours beat the live pi theme; truecolor when the terminal advertises it, else 256 colours.",
+      "properties": {
+        "glyphs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "filled": { "type": "string", "maxLength": 4, "default": "▓", "description": "Filled cell glyph. Control/C1/bidi chars stripped." },
+            "empty": { "type": "string", "maxLength": 4, "default": "░", "description": "Empty cell glyph. Control/C1/bidi chars stripped." }
+          }
+        },
+        "cells": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Cells per built-in bar. Custom-bar cells fall back by source: energy->energy, week/costWeek->week, else h5.",
+          "properties": {
+            "energy": { "type": "integer", "minimum": 1, "maximum": 32, "default": 4 },
+            "h5": { "type": "integer", "minimum": 1, "maximum": 32, "default": 6 },
+            "week": { "type": "integer", "minimum": 1, "maximum": 32, "default": 6 }
+          }
+        },
+        "thresholds": {
+          "type": "array",
+          "maxItems": 20,
+          "default": [{ "pct": 70 }, { "pct": 90 }],
+          "description": "Colour bands. Fallback colours when a colour is unresolvable: below lowest 84, lowest band 214, middle bands 226, highest 203 (single threshold -> 214).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": { "pct": { "type": "number", "minimum": 0, "maximum": 100 } },
+            "required": ["pct"]
+          }
+        },
+        "colors": {
+          "type": "object",
+          "description": "Per-bar colour, keyed by bar id then by custom-bar source. Value: theme-var name, hex, okhsl(...), \"256:214\"/\"214\", or a 256 number (0-255).",
+          "additionalProperties": {
+            "anyOf": [
+              { "type": "string", "maxLength": 64 },
+              { "type": "integer", "minimum": 0, "maximum": 255 }
+            ]
+          },
+          "default": { "energy": "accent", "h5": "accent", "week": "accent" }
+        },
+        "theme": {
+          "type": "string",
+          "maxLength": 64,
+          "default": "live",
+          "description": "\"live\" = current pi theme (getTheme/ui.theme); any other string is a theme name."
+        }
+      }
+    },
+    "messages": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Per-pet message packs, keyed by slug (asciiPetKey for ASCII, imagePetSlug for Petdex). Empty arrays fall through per field to the generic tables.",
+      "properties": {
+        "pets": {
+          "type": "object",
+          "maxProperties": 20,
+          "additionalProperties": { "$ref": "#/$defs/messagePack" },
+          "default": {}
+        }
+      }
+    },
+    "dialog": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Pet dialog placement. placement is a setWidget value; position is relative to the pet inside one widget (native left/right fall back to below).",
+      "properties": {
+        "placement": { "enum": ["aboveEditor", "belowEditor"], "default": "belowEditor" },
+        "position": { "enum": ["above", "below", "left", "right"], "default": "below" }
+      }
+    },
+    "zoom": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 2.0,
+      "multipleOf": 0.1,
+      "default": 1.0,
+      "description": "Terminal zoom on top of the small|large preset (preset scale small 1x, large 2x, times zoom). Large art iff preset x zoom >= 2. Electron window ignores it."
+    },
+    "customBars": {
+      "type": "array",
+      "maxItems": 20,
+      "default": [],
+      "description": "Declarative extra bars through the themed bar renderer. id energy/h5/week replaces that built-in; others append in array order. Unknown source skips with a warning.",
+      "items": { "$ref": "#/$defs/customBar" }
+    }
+  },
+  "$defs": {
+    "stringArray": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "maxLength": 200 }
+    },
+    "messagePack": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mood": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/stringArray" },
+          "description": "Mood lines. Known keys: hatch, idle, talking, thinking, working, happy, panic, sleep, guard, running."
+        },
+        "workingVoices": { "$ref": "#/$defs/stringArray" },
+        "time": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/stringArray" },
+          "description": "Time-of-day lines. Known buckets: morning, afternoon, evening, latenight, weekend."
+        },
+        "intent": {
+          "type": "object",
+          "maxProperties": 20,
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "run": {
+                "anyOf": [{ "type": "string", "maxLength": 200 }, { "$ref": "#/$defs/stringArray" }],
+                "description": "Single line (string) or array, unlike ok/fail."
+              },
+              "ok": { "$ref": "#/$defs/stringArray" },
+              "fail": { "$ref": "#/$defs/stringError" }
+            }
+          },
+          "description": "Intent lines. Known intents: test, commit, push, pull, merge, rebase, stash, checkout, build, lint, install, server, docker, network, search, pr, prmerge, review, dangerous."
+        }
+      }
+    },
+    "customBar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "source"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "source": { "enum": ["energy", "h5", "week", "costH5", "costWeek"] },
+        "window": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 43200,
+          "description": "Window override in minutes (max 30 days, ignored for energy). Defaults: 5h 300, week 10080."
+        },
+        "cap": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000000000,
+          "description": "Cap. Defaults: /pet limit caps (5h 10000000, week 50000000), energy 100, cost 0 (pct 0 when no cap)."
+        },
+        "cells": { "type": "integer", "minimum": 1, "maximum": 32 },
+        "glyphs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "filled": { "type": "string", "maxLength": 4 },
+            "empty": { "type": "string", "maxLength": 4 }
+          }
+        },
+        "thresholds": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": { "pct": { "type": "number", "minimum": 0, "maximum": 100 } },
+            "required": ["pct"]
+          }
+        },
+        "visible": { "type": "boolean", "default": true }
+      }
+    },
+    "stringError": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "maxLength": 200 }
+    }
+  }
+}

@@ -38,6 +38,19 @@
 
 # Changelog
 
+## 0.2.23 - Tracked config example + JSON Schema
+
+- Tracked `neopokepetpi.json` at the repo root: the
+  complete example from `README.md`, with a
+  `$schema` pointer. Copy it to
+  `~/.pi/agent/neopokepetpi.json` to start.
+- Added `neopokepetpi.schema.json` (JSON Schema
+  2020-12, `$id` on the raw GitHub URL) for
+  editors and agents: every key, enum, bound and
+  default. `tests/schema.test.ts` validates the
+  example with `ajv` and resolves it through the
+  config loader.
+
 ## 0.2.22 - S7: integration, docs, demo
 
 - Full `neopokepetpi.json` config reference in
