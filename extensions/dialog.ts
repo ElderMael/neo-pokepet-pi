@@ -15,19 +15,23 @@ export type DialogPosition = DialogConfig["position"];
 export type DialogPlacement = DialogConfig["placement"];
 
 /** One token sets both axes, deterministically. */
-export const DIALOG_PRESETS: Record<string, DialogConfig> = {
+export const DIALOG_PRESETS: Record<string, DialogConfig> = Object.assign(Object.create(null), {
 	above: { placement: "aboveEditor", position: "above" },
 	below: { placement: "belowEditor", position: "below" },
 	left: { placement: "belowEditor", position: "left" },
 	right: { placement: "belowEditor", position: "right" },
 	aboveEditor: { placement: "aboveEditor", position: "above" },
 	belowEditor: { placement: "belowEditor", position: "below" },
-};
+});
+
+function presetFor(key: string): DialogConfig | undefined {
+	return Object.hasOwn(DIALOG_PRESETS, key) ? DIALOG_PRESETS[key] : undefined;
+}
 
 /** Parse a `/pet dialog` token; null when unknown (no write). */
 export function parseDialogPreset(value: string): DialogConfig | null {
 	const key = value.trim().toLowerCase();
-	const preset = DIALOG_PRESETS[key] ?? DIALOG_PRESETS[key.replace(/^(above|below)editor$/, "$1Editor")];
+	const preset = presetFor(key) ?? presetFor(key.replace(/^(above|below)editor$/, "$1Editor"));
 	return preset ? { ...preset } : null;
 }
 
@@ -43,7 +47,8 @@ export function setDialog(value: string, path = configPath()): DialogConfig | nu
 /** Visible width ignoring ANSI colour/escape sequences. */
 export function visibleWidth(text: string): number {
 	// biome-ignore lint/suspicious/noControlCharactersInRegex: ANSI escapes are the target
-	return text.replace(/\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07/g, "").length;
+	return text.replace(/\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b_G[^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
+		.length;
 }
 
 function padTo(line: string, width: number): string {

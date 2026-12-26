@@ -307,3 +307,41 @@ test("should set left and right via handlePetCommand and persist both axes", asy
 	terminalSprite.petKey = undefined;
 	state.style = "ascii";
 });
+
+test("should reject prototype keys and use a null-prototype preset table", async () => {
+	// given a config with feed.amount 42 and a pinned mtime
+	writeFileSync(configFile, JSON.stringify({ feed: { amount: 42 } }));
+	const when = new Date(2000, 0, 1);
+	utimesSync(configFile, when, when);
+	const { DIALOG_PRESETS, parseDialogPreset, setDialog } = await import("../extensions/dialog.ts");
+	// when parsing prototype names and setting constructor
+	const results = ["constructor", "toString", "hasOwnProperty", "__proto__", "valueOf"].map(parseDialogPreset);
+	// then every prototype key is unknown, the table has no prototype, and nothing was written
+	assert.deepEqual(results, [null, null, null, null, null]);
+	assert.equal(Object.getPrototypeOf(DIALOG_PRESETS), null);
+	assert.equal(DIALOG_PRESETS.constructor, undefined);
+	assert.equal(setDialog("constructor", configFile), null);
+	assert.equal(JSON.parse(readFileSync(configFile, "utf8")).feed.amount, 42);
+});
+
+test("should measure visible width ignoring OSC8 and kitty sequences", async () => {
+	// given OSC8 (BEL and ST), kitty (ST and BEL) and plain CSI sequences
+	const { visibleWidth } = await import("../extensions/dialog.ts");
+	// when measuring each wrapped word
+	// then only the visible word counts
+	assert.equal(visibleWidth("\x1b]8;;https://example.test\x07link\x1b]8;;\x07"), 4);
+	assert.equal(visibleWidth("\x1b]8;;https://example.test\x1b\\link\x1b]8;;\x1b\\"), 4);
+	assert.equal(visibleWidth("\x1b_Ga=T,f=100;AAAA\x1b\\hi"), 2);
+	assert.equal(visibleWidth("\x1b_Gi=1,f=100;AAA\x07hi"), 2);
+	assert.equal(visibleWidth("\x1b[31mhi\x1b[0m"), 2);
+	assert.equal(visibleWidth("\x1b]0;title\x1b\\hi"), 2);
+});
+
+test("should measure petdex visible width ignoring OSC8 and kitty sequences", async () => {
+	// given OSC8 and kitty sequences in petdex-renderer helpers
+	const { stripAnsi, visibleWidth } = await import("../extensions/petdex-renderer.ts");
+	// when stripping and measuring
+	// then only the visible word counts
+	assert.equal(stripAnsi("\x1b]8;;https://example.test\x1b\\link\x1b]8;;\x1b\\"), "link");
+	assert.equal(visibleWidth("\x1b_Ga=T,f=100;AAAA\x1b\\hi"), 2);
+});

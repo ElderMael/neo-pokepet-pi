@@ -131,7 +131,9 @@ function trimTransparentMargins(lines: string[]): string[] {
 }
 
 export function stripAnsi(text: string): string {
-	return text.replace(ANSI_PATTERN, "");
+	// CSI, OSC (BEL or ST terminator, incl. OSC 8), and kitty graphics (BEL or ST).
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: escape sequences are the target
+	return text.replace(/\x1b\[[0-9;]*m|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b_G[^\x07\x1b]*(?:\x07|\x1b\\)/g, "");
 }
 
 export function visibleWidth(text: string): number {
