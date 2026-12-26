@@ -214,6 +214,87 @@ test("should give cost bars pct 0 when no cap is set", async () => {
 	assert.equal(got.pct, 0);
 });
 
+test("should strip C1 and bidi chars from label and glyphs", async () => {
+	// given a label and glyphs with C1 and bidi controls
+	const { resolveConfig } = await load();
+	// when resolving
+	const config = resolveConfig({
+		customBars: [
+			{
+				id: "co\u0085st",
+				label: "co\u202est",
+				source: "costH5",
+				glyphs: { filled: "\u0085#\u2066", empty: "\u200f-\u009f" },
+			},
+		],
+	});
+	// then the controls are stripped, not kept
+	assert.deepEqual(config.customBars, [
+		{ id: "cost", label: "cost", source: "costH5", glyphs: { filled: "#", empty: "-" } },
+	]);
+});
+
+test("should validate resolveCustomBars bounds", async () => {
+	// given unvalidated bars: bad fields, duplicates, over the cap
+	const { resolveCustomBars } = await load();
+	// when resolving directly, bypassing config
+	const many = Array.from({ length: 25 }, (_, i) => ({ id: `b${i}`, label: "B", source: "week" }));
+	const got = resolveCustomBars([
+		null,
+		{ id: "", label: "X", source: "week" },
+		{
+			id: "a",
+			label: "A",
+			source: "h5",
+			window: 43201,
+			cap: 0,
+			cells: 33,
+			glyphs: { filled: "", empty: "-" },
+			thresholds: [{ pct: 101 }, { pct: 50 }],
+		},
+		{ id: "a", label: "dup", source: "week" },
+		{ id: "b", label: "B", source: "week", cap: 1e13, cells: 0, visible: "yes" },
+		...many,
+	]);
+	// then bad optional fields drop, first id wins, input caps at 20
+	assert.deepEqual(got.bars[0], { id: "a", label: "A", source: "h5", thresholds: [{ pct: 50 }] });
+	assert.deepEqual(got.bars[1], { id: "b", label: "B", source: "week" });
+	assert.equal(got.bars.length, 17);
+	assert.equal(resolveCustomBars(many).bars.length, 20);
+	assert.deepEqual(resolveCustomBars(null), { bars: [], warnings: [] });
+});
+
+test("should validate customBarValue cap and source bounds", async () => {
+	// given 1M tokens in the last 5h and a state cap of 10M
+	const { customBarValue, invalidateUsageCache, state, FIVE_HOURS_MS, WEEK_MS } = await load();
+	state.cap5h = 10_000_000;
+	writeSessions([entry(30 * 60_000, 1_000_000, 1.0)]);
+	invalidateUsageCache();
+	// when valuing with a zero, huge and unknown cap/source
+	const zeroCap = customBarValue({ id: "x", label: "X", source: "h5", cap: 0 });
+	const hugeCap = customBarValue({ id: "x", label: "X", source: "h5", cap: 1e13 });
+	const unknown = customBarValue({ id: "x", label: "X", source: "nope" });
+	const badWindow = customBarValue({ id: "x", label: "X", source: "h5", window: -5 });
+	// then bad caps fall back to the state cap, unknown source is empty
+	assert.equal(zeroCap.cap, 10_000_000);
+	assert.equal(zeroCap.pct, 10);
+	assert.equal(hugeCap.cap, 10_000_000);
+	assert.deepEqual(unknown, { value: 0, pct: 0, windowMs: WEEK_MS, cap: 0 });
+	assert.equal(badWindow.windowMs, FIVE_HOURS_MS);
+});
+
+test("should pass a production warn sink at every statusMeterLines call site", async () => {
+	// given the render source
+	const { readFileSync } = await import("node:fs");
+	const { fileURLToPath } = await import("node:url");
+	const source = readFileSync(fileURLToPath(new URL("../extensions/render.ts", import.meta.url)), "utf8");
+	// when inspecting the call sites
+	const sites = source.matchAll(/statusMeterLines\(undefined, undefined, undefined, warnMeter\)/g);
+	// then all three production sites pass warnMeter, defined as a UI notify sink
+	assert.equal([...sites].length, 3);
+	assert.match(source, /const warnMeter = \(message: string\) => runtime\.ctxRef\?\.ui\.notify/);
+});
+
 test("should read a short window from local logs", async () => {
 	// given entries 30 min and 2 h old
 	const { getUsageWindow, invalidateUsageCache } = await load();

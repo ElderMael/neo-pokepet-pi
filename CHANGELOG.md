@@ -46,6 +46,11 @@
   window bound is single (`MAX_WINDOW_MINUTES`): config
   drops larger windows, `customBarValue` clamps. Cost
   bars without a cap show `pct` 0, not 100.
+- `boundedString` strips C1/bidi chars from labels and
+  glyphs; `resolveCustomBars`/`customBarValue` validate
+  window/cap/cells/glyphs/thresholds bounds. Production
+  `render()` passes a UI-notify warn sink to every
+  `statusMeterLines()` call site.
 
 ## 0.2.20 - S6: declarative custom bars
 

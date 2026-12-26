@@ -217,6 +217,7 @@ export function render(): void {
 	}
 
 	const config = loadConfig();
+	const warnMeter = (message: string) => runtime.ctxRef?.ui.notify(message, "error");
 	const dialog = config.dialog;
 	const zoom = clampZoom(config.zoom);
 	const maxColumns = widgetColumns();
@@ -243,7 +244,7 @@ export function render(): void {
 
 		const nameColor = 117;
 		const status = statusLines(nameColor, "Petdex", messageColor, maxColumns);
-		const meterLines = statusMeterLines();
+		const meterLines = statusMeterLines(undefined, undefined, undefined, warnMeter);
 		const extras = [...status, ...meterLines];
 
 		if (terminalSprite.nativePet) {
@@ -310,7 +311,11 @@ export function render(): void {
 			const nameColor = 117;
 			const tag = "Petdex";
 			const status = statusLines(nameColor, tag, messageColor, maxColumns);
-			const lines = orderPetLines([], [...status, ...statusMeterLines()], dialog.position);
+			const lines = orderPetLines(
+				[],
+				[...status, ...statusMeterLines(undefined, undefined, undefined, warnMeter)],
+				dialog.position,
+			);
 			const signature = ["text:electron", dialog.position, ...lines].join("\n");
 			if (signature === runtime.lastRendered) return;
 			runtime.lastRendered = signature;
@@ -369,7 +374,11 @@ export function render(): void {
 	const nameColor = m.color;
 	const tag = m.tag;
 	const status = statusLines(nameColor, tag, messageColor, maxColumns);
-	const lines = orderPetLines(renderAsciiFrame(), [...status, ...statusMeterLines()], dialog.position);
+	const lines = orderPetLines(
+		renderAsciiFrame(),
+		[...status, ...statusMeterLines(undefined, undefined, undefined, warnMeter)],
+		dialog.position,
+	);
 
 	const signature = ["text:ascii", state.size, zoom, dialog.position, ...lines].join("\n");
 	if (signature === runtime.lastRendered) return;

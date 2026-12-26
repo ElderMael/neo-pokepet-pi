@@ -155,11 +155,11 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const isFiniteNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isPositiveInt = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0;
 const isBoundedCells = (v: unknown): v is number => isPositiveInt(v) && v <= MAX_CELLS;
-/** Strip control chars, then bound: cleaned string or undefined. */
+/** Strip control, C1 and bidi chars, then bound: cleaned string or undefined. */
 const boundedString = (v: unknown, max: number): string | undefined => {
 	if (typeof v !== "string") return undefined;
 	// biome-ignore lint/suspicious/noControlCharactersInRegex: control chars are the target
-	const clean = v.replace(/[\u0000-\u001f\u007f]/g, "");
+	const clean = v.replace(/[\u0000-\u001f\u007f\u0080-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "");
 	return clean.length > 0 && clean.length <= max ? clean : undefined;
 };
 /** Prototype-safe key: non-empty, bounded, not `__proto__`/`constructor`. */
@@ -169,11 +169,11 @@ const isSafeKey = (key: string): boolean =>
 	key !== "prototype" &&
 	key.length > 0 &&
 	key.length <= MAX_LABEL_LENGTH;
-/** Glyph with control chars stripped; undefined when empty/overlong after stripping. */
+/** Glyph with control, C1 and bidi chars stripped; undefined when empty/overlong. */
 const cleanGlyph = (v: unknown): string | undefined => {
 	if (typeof v !== "string") return undefined;
 	// biome-ignore lint/suspicious/noControlCharactersInRegex: control chars are the target
-	const clean = v.replace(/[\u0000-\u001f\u007f]/g, "");
+	const clean = v.replace(/[\u0000-\u001f\u007f\u0080-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "");
 	return clean.length > 0 && clean.length <= MAX_GLYPH_LENGTH ? clean : undefined;
 };
 const stringArray = (v: unknown): string[] | undefined => {

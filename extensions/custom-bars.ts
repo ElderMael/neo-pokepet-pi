@@ -8,7 +8,14 @@
  * the `/pet limit` caps per bar, still from local session logs.
  */
 
-import type { CustomBarConfig } from "./config.ts";
+import {
+	type CustomBarConfig,
+	MAX_CELLS,
+	MAX_CUSTOM_BARS,
+	MAX_GLYPH_LENGTH,
+	MAX_LABEL_LENGTH,
+	MAX_MESSAGES_PER_BUCKET,
+} from "./config.ts";
 
 export type { CustomBarConfig };
 
@@ -31,11 +38,46 @@ export interface ResolvedCustomBars {
 	warnings: string[];
 }
 
-export function resolveCustomBars(customBars: CustomBarConfig[]): ResolvedCustomBars {
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isFiniteNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isBoundedText = (v: unknown, max: number): v is string =>
+	typeof v === "string" && v.length > 0 && v.length <= max;
+const isBoundedCap = (v: unknown): v is number => isFiniteNumber(v) && v > 0 && v <= 1e12;
+
+/** Drop invalid optional fields, keep a bar only with a bounded id/label/source. */
+function normalizeCustomBar(raw: unknown): CustomBarConfig | undefined {
+	if (!isRecord(raw) || !isBoundedText(raw.id, MAX_LABEL_LENGTH) || !isBoundedText(raw.label, MAX_LABEL_LENGTH))
+		return undefined;
+	if (!isBoundedText(raw.source, MAX_LABEL_LENGTH)) return undefined;
+	const bar: CustomBarConfig = { id: raw.id, label: raw.label, source: raw.source };
+	if (isFiniteNumber(raw.window) && raw.window > 0 && raw.window <= MAX_WINDOW_MINUTES) bar.window = raw.window;
+	if (isBoundedCap(raw.cap)) bar.cap = raw.cap;
+	if (typeof raw.cells === "number" && Number.isInteger(raw.cells) && raw.cells >= 1 && raw.cells <= MAX_CELLS)
+		bar.cells = raw.cells;
+	if (
+		isRecord(raw.glyphs) &&
+		isBoundedText(raw.glyphs.filled, MAX_GLYPH_LENGTH) &&
+		isBoundedText(raw.glyphs.empty, MAX_GLYPH_LENGTH)
+	)
+		bar.glyphs = { filled: raw.glyphs.filled, empty: raw.glyphs.empty };
+	if (Array.isArray(raw.thresholds)) {
+		const thresholds = raw.thresholds
+			.slice(0, MAX_MESSAGES_PER_BUCKET)
+			.flatMap((t) => (isRecord(t) && isFiniteNumber(t.pct) && t.pct >= 0 && t.pct <= 100 ? [{ pct: t.pct }] : []));
+		if (thresholds.length) bar.thresholds = thresholds;
+	}
+	if (typeof raw.visible === "boolean") bar.visible = raw.visible;
+	return bar;
+}
+
+export function resolveCustomBars(customBars: unknown): ResolvedCustomBars {
 	const bars: CustomBarConfig[] = [];
 	const warnings: string[] = [];
+	if (!Array.isArray(customBars)) return { bars, warnings };
 	const seen = new Set<string>();
-	for (const bar of customBars) {
+	for (const raw of customBars.slice(0, MAX_CUSTOM_BARS)) {
+		const bar = normalizeCustomBar(raw);
+		if (!bar) continue;
 		if (bar.visible === false) continue;
 		if (!isCustomBarSource(bar.source)) {
 			warnings.push(`custom bar "${bar.id}": unknown source "${bar.source}"`);
@@ -73,15 +115,22 @@ function defaultCap(source: CustomBarSource): number {
 
 /** Value + percentage for one bar; `window` is minutes, energy ignores it. */
 export function customBarValue(bar: CustomBarConfig, now = Date.now()): CustomBarValue {
-	const source = bar.source as CustomBarSource;
+	if (!isRecord(bar) || !isCustomBarSource(bar.source)) return { value: 0, pct: 0, windowMs: WEEK_MS, cap: 0 };
+	const source = bar.source;
+	const nowMs = Number.isFinite(now) ? now : Date.now();
 	const windowMinutes = bar.window;
 	const windowMs =
 		source !== "energy" && typeof windowMinutes === "number" && Number.isFinite(windowMinutes) && windowMinutes > 0
 			? Math.min(windowMinutes, MAX_WINDOW_MINUTES) * 60_000
 			: defaultWindowMs(source);
-	const cap = bar.cap ?? defaultCap(source);
-	if (source === "energy") return { value: state.energy, pct: pctOf(state.energy, cap), windowMs, cap };
-	const usage = getUsageWindow(windowMs, false, now);
-	const value = source === "costH5" || source === "costWeek" ? usage.cost : usage.tokens;
+	const fallbackCap = defaultCap(source);
+	const cap = isBoundedCap(bar.cap) ? bar.cap : isBoundedCap(fallbackCap) ? fallbackCap : source === "energy" ? 100 : 0;
+	if (source === "energy") {
+		const value = Number.isFinite(state.energy) ? Math.max(0, state.energy) : 0;
+		return { value, pct: pctOf(value, cap), windowMs, cap };
+	}
+	const usage = getUsageWindow(windowMs, false, nowMs);
+	const raw = source === "costH5" || source === "costWeek" ? usage.cost : usage.tokens;
+	const value = Number.isFinite(raw) ? Math.max(0, raw) : 0;
 	return { value, pct: pctOf(value, cap), windowMs, cap };
 }

@@ -331,7 +331,9 @@ test("should early-return on a cheap ASCII signature before building frame/statu
 	assert.match(ascii, /if \(cheapSignature === lastCheapSignature\) return;/);
 	assert.ok(ascii.indexOf("if (cheapSignature === lastCheapSignature) return;") < ascii.indexOf("renderAsciiFrame()"));
 	assert.ok(ascii.indexOf("if (cheapSignature === lastCheapSignature) return;") < ascii.indexOf("statusLines("));
-	assert.ok(ascii.indexOf("if (cheapSignature === lastCheapSignature) return;") < ascii.indexOf("statusMeterLines()"));
+	assert.ok(
+		ascii.indexOf("if (cheapSignature === lastCheapSignature) return;") < ascii.indexOf("statusMeterLines(undefined"),
+	);
 	// and non-ASCII renders clear the cheap cache so a fallback rebuilds
 	assert.match(src, /runtime\.lastRendered = "hidden";[\s\S]*?lastCheapSignature = "";/);
 });
