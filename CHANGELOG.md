@@ -1,11 +1,12 @@
 # Changelog
 
-## 0.2.50 - Feed combos (S1 attempt 3)
+## 0.2.51 - Test isolation (HOME race, guard)
 
-- Feed combos (core, `0.2.33` in the original plan) landed
-  as `0.2.36`/`0.2.44`; this attempt freezes the clock in
-  the 3000 ms combo-window edge test so it cannot flake
-  when a real clock tick makes the diff 3001 ms.
+- Added a guard asserting every `tests/*.test.ts` imports
+  `tests/helpers/home.ts` before any static extension import,
+  and isolated `tests/changelog.test.ts` (added after the
+  original HOME-isolation fix). Verified 5 consecutive
+  `npm test` runs at 333/333, plus typecheck.
 
 ## Unreleased - `running` messages and typecheck gate (#6)
 
@@ -49,6 +50,14 @@
   write the PID file with `O_EXCL`/0600, re-verify companions
   with `isPokepetCompanion()` before killing, and
   `basename()`-check native-cache filenames.
+
+## 0.2.50 - Feed combos (S1 attempt 3)
+
+- Feed combos (core, `0.2.33` in the original plan) landed
+  as `0.2.36`/`0.2.44`; this attempt freezes the clock in
+  the 3000 ms combo-window edge test so it cannot flake
+  when a real clock tick makes the diff 3001 ms.
+
 
 ## 0.2.49 - Integration (S8)
 
