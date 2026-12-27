@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.41 - Maximum Tomato combo
+
+- Exactly two Maximum Tomatoes in a feed combo shout
+  `MAXIMUM TOMATO MAXIMUM (Kirby)` in the bubble and notify
+  (end-to-end via `feedPetResult` and `/pet feed`);
+  three or Maximum Tomato with another food stay generic.
+
 ## 0.2.40 - Test isolation (HOME race)
 
 - Isolated `HOME` per test file via shared `tests/helpers/home.ts`,
