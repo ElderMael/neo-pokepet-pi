@@ -1,3 +1,9 @@
+## 0.2.38 - CI actions Node 24
+
+- Bumped `actions/checkout` and `actions/setup-node` to `@v5`
+  in `lint.yml` and `publish.yml`; both actions' `action.yml`
+  declare `runs.using: node24`.
+
 ## 0.2.37 - Hungry nudge: nap until fed
 
 - At energy below 5, `tick` forces mood `sleep` and stays
