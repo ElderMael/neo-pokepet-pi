@@ -119,26 +119,28 @@ test("should render a pet bubble line with food emoji and a full-power flourish 
 	const { feedPetLine, FEED_FOODS } = await import("../extensions/content.ts");
 	const food = FEED_FOODS[0]!;
 	const line = feedPetLine(100, 100, food);
-	assert.match(line, /LEGENDARY|MAXIMUM FANFARE|royal feast/);
+	assert.match(line, /legendary feast|royal feast|FULL POWER!/);
 	assert.ok(line.includes(food.emoji));
-	assert.ok(line.includes(food.name));
 	assert.ok(line.includes("FULL POWER!"));
 	const nibble = feedPetLine(5, 40, food);
 	assert.ok(!nibble.includes("FULL POWER!"));
 	assert.ok(nibble.includes(food.emoji));
 });
 
-test("should render a multi-line fanfare notify with amount, before->after and bar", async () => {
-	const { feedNotify } = await import("../extensions/content.ts");
-	const out = feedNotify("Pika", { amount: 30, before: 10, energy: 40 }, "🍇 *nom nom* thank you!");
-	assert.ok(out.includes("🎉 FEEDING FANFARE 🎉"));
+test("should render a one-line fanfare notify with food emoji, amount, energy and pairing", async () => {
+	const { feedNotify, parseFeedFood } = await import("../extensions/content.ts");
+	const out = feedNotify("Pika", { amount: 30, before: 10, energy: 40 }, parseFeedFood("taco")!);
+	assert.equal(out.split("\n").length, 1);
+	assert.ok(out.startsWith("🌮"));
 	assert.ok(out.includes("Pika"));
+	assert.ok(out.includes("devoured a taco!"));
 	assert.ok(out.includes("(+30 energy)"));
-	assert.ok(out.includes("Energy 10 → 40"));
-	assert.ok(out.includes('💬 "🍇 *nom nom* thank you!"'));
+	assert.ok(out.includes("🙂 10 → 40"));
+	assert.ok(out.includes("salsa & guacamole"));
 	assert.equal((out.match(/▰/g) ?? []).length, 4);
 	assert.equal((out.match(/▱/g) ?? []).length, 6);
 	const fallback = feedNotify("  ", { amount: 0, before: 0, energy: 0 });
+	assert.equal(fallback.split("\n").length, 1);
 	assert.ok(fallback.includes("Your pet"));
 	assert.ok(fallback.includes("(+0 energy)"));
 });
@@ -166,10 +168,9 @@ test("should fanfare /pet feed with emoji, amount and energy bar", async () => {
 	const ctx = { ui: { notify: (msg: string) => notified.push(msg) } } as never;
 	await handlePetCommand("feed 30", ctx);
 	const out = notified[0]!;
-	assert.ok(out.includes("🎉 FEEDING FANFARE 🎉"));
+	assert.equal(out.split("\n").length, 1);
 	assert.ok(out.includes("(+30 energy)"));
-	assert.ok(out.includes("Energy 0 → 30"));
-	assert.ok(out.split("\n").length >= 4);
+	assert.ok(out.includes("🙂 0 → 30"));
 	assert.ok(/[🍇🍓🍎🍒🍊🥜🍪🍰🧁🍩🍬🍫🌮🍕🍔🍣🍜🍝🍟🍦🌭🥪🥗🥟🌯🍿🥞🍅🎉✨]/u.test(state.message));
 });
 
@@ -207,10 +208,10 @@ test("should feed a named food at its own amount via /pet feed berry", async () 
 	await handlePetCommand("feed berry", ctx);
 	assert.equal(state.energy, 15); // berry's own amount, not the config default
 	assert.ok(state.message.includes("🍇"));
-	assert.ok(state.message.includes("berry"));
 	assert.ok(notified[0]!.includes("🍇"));
 	assert.ok(notified[0]!.includes("(+15 energy)"));
-	assert.ok(notified[0]!.includes("Perfect pairing: a yogurt parfait"));
+	assert.ok(notified[0]!.includes("a yogurt parfait"));
+	assert.equal(notified[0]!.split("\n").length, 1);
 });
 
 test("should feed maximumtomato for 100 and not persist it", async () => {
@@ -223,10 +224,11 @@ test("should feed maximumtomato for 100 and not persist it", async () => {
 	await handlePetCommand("feed maximumtomato", ctx);
 	assert.equal(state.energy, 100);
 	assert.ok(state.message.includes("🍅"));
-	assert.ok(state.message.toLowerCase().includes("maximum tomato"));
+	assert.ok(/maximum tomato|kirby/i.test(state.message));
 	assert.ok(notified[0]!.includes("🍅"));
 	assert.ok(notified[0]!.includes("(+100 energy)"));
-	assert.ok(notified[0]!.includes("Perfect pairing: Kirby's legendary snack"));
+	assert.ok(notified[0]!.includes("Kirby's legendary snack"));
+	assert.equal(notified[0]!.split("\n").length, 1);
 	assert.equal(existsSync(configFile), false);
 });
 
@@ -241,7 +243,8 @@ test("should use the food emoji in both notify and bubble for /pet feed taco", a
 	assert.equal(state.energy, 30); // taco's own amount
 	assert.ok(notified[0]!.includes("🌮"));
 	assert.ok(state.message.includes("🌮"));
-	assert.ok(notified[0]!.includes("Perfect pairing: salsa & guacamole"));
+	assert.ok(notified[0]!.includes("salsa & guacamole"));
+	assert.equal(notified[0]!.split("\n").length, 1);
 });
 
 test("should accept food and amount in either order and persist the amount", async () => {

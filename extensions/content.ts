@@ -71,115 +71,112 @@ export const FEED_FOODS: readonly FeedFood[] = [
 		name: "taco",
 		amount: 30,
 		match: "salsa & guacamole",
-		lines: ["🌮 *taco Tuesday energy!* *nom nom* thanks!", "🌮 *crunch crunch* taco mode: ON! ✨"],
+		lines: ["🌮 *taco mode: ON* ✨", "🌮 *crunch crunch* — thanks!"],
 	},
 	{
 		emoji: "🍕",
 		name: "pizza slice",
 		amount: 40,
 		match: "extra cheese",
-		lines: ["🍕 *cheese pull!* *nom nom nom* pizza feast! ✨", "🍕 *nom nom* a whole slice — legendary-ish!"],
+		lines: ["🍕 *cheese pull!* ✨", "🍕 *nom nom* — a whole slice!"],
 	},
 	{
 		emoji: "🍔",
 		name: "burger",
 		amount: 35,
 		match: "fries on the side",
-		lines: ["🍔 *nom nom nom* burger time! Thank you!!", "🍔 *big chomp* the bun held up! ✨"],
+		lines: ["🍔 *big chomp* — thank you! ✨", "🍔 *nom nom* — the bun held up!"],
 	},
 	{
 		emoji: "🍣",
 		name: "sushi",
 		amount: 25,
 		match: "wasabi & ginger",
-		lines: ["🍣 *delicate nom* sushi, done right! ✨", "🍣 *chomp* fresh fish, happy pet!"],
+		lines: ["🍣 *delicate nom* ✨", "🍣 *chomp* — fresh and happy!"],
 	},
 	{
 		emoji: "🍜",
 		name: "ramen",
 		amount: 45,
 		match: "a soft egg",
-		lines: ["🍜 *slurp slurp* ramen feast! *nom nom nom* ✨", "🍜 *steamy nom* broth's perfect!"],
+		lines: ["🍜 *slurp slurp* ✨", "🍜 *steamy nom* — broth's perfect!"],
 	},
 	{
 		emoji: "🍝",
 		name: "pasta",
 		amount: 35,
 		match: "parmesan",
-		lines: ["🍝 *twirl nom* pasta party! ✨", "🍝 *nom nom* saucy and splendid!"],
+		lines: ["🍝 *twirl nom* ✨", "🍝 *nom nom* — saucy and splendid!"],
 	},
 	{
 		emoji: "🍟",
 		name: "fries",
 		amount: 20,
 		match: "ketchup",
-		lines: ["🍟 *crunch crunch* fry haul! ✨", "🍟 *nom nom* salty and golden!"],
+		lines: ["🍟 *crunch crunch* ✨", "🍟 *nom nom* — salty and golden!"],
 	},
 	{
 		emoji: "🍦",
 		name: "ice cream",
 		amount: 20,
 		match: "sprinkles",
-		lines: ["🍦 *lick lick* ice cream! So cold, so good! ✨", "🍦 *nom nom* brain freeze, but worth it!"],
+		lines: ["🍦 *lick lick* — so cold, so good! ✨", "🍦 *nom nom* — worth the brain freeze!"],
 	},
 	{
 		emoji: "🌭",
 		name: "hot dog",
 		amount: 25,
 		match: "mustard",
-		lines: ["🌭 *nom nom* hot dog, all the way! ✨", "🌭 *chomp* relish included!"],
+		lines: ["🌭 *nom nom* — all the way! ✨", "🌭 *chomp* — relish included!"],
 	},
 	{
 		emoji: "🥪",
 		name: "sandwich",
 		amount: 25,
 		match: "crispy chips",
-		lines: ["🥪 *nom nom* sandwich squad! ✨", "🥪 *chomp* the crust stayed crunchy!"],
+		lines: ["🥪 *nom nom* — sandwich squad! ✨", "🥪 *chomp* — crust stayed crunchy!"],
 	},
 	{
 		emoji: "🥗",
 		name: "salad",
 		amount: 15,
 		match: "lemon dressing",
-		lines: ["🥗 *crunch* salad days! Fresh and feisty!", "🥗 *nom nom* greens, but make it fun!"],
+		lines: ["🥗 *crunch* — salad days! ✨", "🥗 *nom nom* — greens, but make it fun!"],
 	},
 	{
 		emoji: "🥟",
 		name: "dumplings",
 		amount: 30,
 		match: "soy sauce",
-		lines: ["🥟 *nom nom nom* dumpling parade! ✨", "🥟 *steamy chomp* one more? ✨"],
+		lines: ["🥟 *nom nom nom* — dumpling parade! ✨", "🥟 *steamy chomp* — one more?"],
 	},
 	{
 		emoji: "🌯",
 		name: "burrito",
 		amount: 40,
 		match: "salsa",
-		lines: ["🌯 *nom nom nom* burrito-sized feast! ✨", "🌯 *big chomp* wrapped with love!"],
+		lines: ["🌯 *nom nom nom* — burrito-sized! ✨", "🌯 *big chomp* — wrapped with love!"],
 	},
 	{
 		emoji: "🍿",
 		name: "popcorn",
 		amount: 15,
 		match: "butter",
-		lines: ["🍿 *pop pop* movie snack! ✨", "🍿 *crunch* buttery and brilliant!"],
+		lines: ["🍿 *pop pop* — movie snack! ✨", "🍿 *crunch* — buttery and brilliant!"],
 	},
 	{
 		emoji: "🥞",
 		name: "pancakes",
 		amount: 25,
 		match: "maple syrup",
-		lines: ["🥞 *nom nom* pancake stack! ✨", "🥞 *syrupy chomp* breakfast champion!"],
+		lines: ["🥞 *nom nom* — pancake stack! ✨", "🥞 *syrupy chomp* — breakfast champion!"],
 	},
 	{
 		emoji: "🍅",
 		name: "Maximum Tomato",
 		amount: 100,
 		match: "Kirby's legendary snack",
-		lines: [
-			"🍅 MAXIMUM TOMATO! *inhales* — 100%! Kirby would approve! ✨✨✨",
-			"🍅 *NOM NOM NOM* the Maximum Tomato is gone! Full power! ✨✨✨",
-		],
+		lines: ["🍅 *MAXIMUM TOMATO* — full power! ✨✨✨", "🍅 *NOM NOM NOM* — Kirby would approve! ✨✨✨"],
 	},
 ];
 
@@ -198,34 +195,34 @@ export function feedTier(amount: number): FeedTier {
 
 const FEED_LINES: Record<FeedTier, string[]> = {
 	none: [
-		"{emoji} *sniffs the air* ...that's it? More {food}, please!",
-		"{emoji} *looks up, hopeful* ...no {food}? okay...",
-		"{emoji} *tummy still rumbles* — a {food} would do wonders",
+		"{emoji} *sniffs the air* …more, please!",
+		"{emoji} *looks up, hopeful* …okay…",
+		"{emoji} *tummy still rumbles*",
 	],
 	nibble: [
-		"{emoji} *tiny nom* thanks! Just a nibble of {food}... ✨",
-		"{emoji} mmm... {food} crumbs! *happy wiggle*",
-		"{emoji} *crunch crunch* a {food} teaser! Save me the rest?",
+		"{emoji} *tiny nom* — thanks! ✨",
+		"{emoji} mmm… {food} crumbs! *happy wiggle*",
+		"{emoji} *crunch crunch* — save me the rest?",
 	],
 	snack: [
-		"{emoji} *nom nom* thank you! A {food} hit the spot! ✨",
-		"{emoji} *happy chomp* {food} time! Energy's looking better~",
-		"{emoji} *munch munch* yummiest {food} ever! 💛",
+		"{emoji} *nom nom* — thank you! ✨",
+		"{emoji} *happy chomp* — {food} time!",
+		"{emoji} *munch munch* — yummiest {food} ever! 💛",
 	],
 	feast: [
-		"🎉 {emoji} FEAST TIME! *nom nom nom* {food} devoured! ✨",
-		"{emoji} *nom nom nom* a whole {food} feast! Thank you!! 🎊",
-		"✨ {emoji} *crunch crunch crunch* — {food} feast mode: ON! ✨",
+		"{emoji} *nom nom nom* — feast! ✨",
+		"{emoji} *crunch crunch* — thank you!!",
+		"{emoji} *nom nom nom* — {food} feast mode: ON! ✨",
 	],
 	banquet: [
-		"🎉🎉 {emoji} BANQUET! *nom nom nom nom* {food} extravaganza! 🎊",
-		"✨✨ {emoji} *glorious munching* — the {food} banquet is REAL! ✨✨",
-		"🎊 {emoji} *devours the {food}* ...and asks for seconds! 🎊",
+		"{emoji} *nom nom nom nom* — a proper feast! ✨",
+		"{emoji} *glorious munching* — thank you!! ✨",
+		"{emoji} *devours the {food}* — seconds, please!",
 	],
 	legendary: [
-		"🏆 {emoji} LEGENDARY FEED! *NOM NOM NOM* — a {food} fit for a champion! ✨✨✨",
-		"🎆 {emoji} MAXIMUM FANFARE! *nom nom nom nom nom* the {food} is gone! 🎆",
-		"👑 {emoji} *royal feast* — {food} at full power! Energy: UNSTOPPABLE! 👑",
+		"{emoji} *NOM NOM NOM* — a legendary feast! ✨✨✨",
+		"{emoji} *nom nom nom nom nom* — the {food} is gone! ✨✨✨",
+		"{emoji} *royal feast* — {food} at full power! ✨✨✨",
 	],
 };
 
@@ -332,23 +329,17 @@ export interface FeedResultLike {
 }
 
 /**
- * Multi-line `/pet feed` fanfare notify. Pass the pet's bubble line
- * (from `feedPetResult`) to keep the food consistent with it.
+ * One-line `/pet feed` fanfare: food, amount, energy and pairing.
+ * The pet's bubble (from `feedPetResult`) already shows its line,
+ * so the notify doesn't repeat it.
  */
-export function feedNotify(name: string, result: FeedResultLike, petLine?: string, food?: FeedFood): string {
+export function feedNotify(name: string, result: FeedResultLike, food?: FeedFood): string {
 	const amount = clampFeedAmount(result.amount);
 	const before = Math.round(clampFeedAmount(result.before));
 	const energy = Math.round(clampFeedAmount(result.energy));
 	const display = name.trim() || "Your pet";
 	const picked = food ?? pickFeedFood();
-	const bubble = petLine?.trim() ? petLine : feedPetLine(amount, energy, picked);
-	return [
-		"🎉 FEEDING FANFARE 🎉",
-		`${picked.emoji} ${display} just devoured ${/^[aeiou]/i.test(picked.name) ? "an" : "a"} ${picked.name}! (+${amount} energy)`,
-		`${feedEnergyEmoji(energy)} Energy ${before} → ${energy} ${feedEnergyBar(energy)}`,
-		`${picked.emoji} Perfect pairing: ${picked.match}`,
-		`💬 "${bubble}"`,
-	].join("\n");
+	return `${picked.emoji} ${display} devoured ${/^[aeiou]/i.test(picked.name) ? "an" : "a"} ${picked.name}! (+${amount} energy) · ${feedEnergyEmoji(energy)} ${before} → ${energy} ${feedEnergyBar(energy)} · ${picked.match}`;
 }
 
 /** Non-empty pack lines win; empty arrays fall through to generic. */

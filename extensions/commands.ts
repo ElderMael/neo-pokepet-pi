@@ -256,7 +256,7 @@ export const PET_COMMANDS: PetCommandDef[] = [
 				}
 			}
 			const result = feedPetResult(amount ?? undefined, food ?? undefined);
-			return ctx.ui.notify(feedNotify(displayName(), result, state.message, result.food), "info");
+			return ctx.ui.notify(feedNotify(displayName(), result, result.food), "info");
 		},
 	},
 	{
