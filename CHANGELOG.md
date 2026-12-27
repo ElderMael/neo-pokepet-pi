@@ -1,14 +1,6 @@
 # Changelog
 
-## 0.2.55 - Feed combos, hungry nudge & housekeeping (S1-S8)
-
-- Feed combos stack two quick feeds; Maximum Tomato pair
-  shouts `MAXIMUM TOMATO MAXIMUM`. Hungry nudge notifies
-  once below 10 energy and naps below 5 until fed.
-- Test `HOME` isolation, CI actions on Node 24, sorted
-  CHANGELOG. Integration on `main`.
-
-## Unreleased - Surge energy
+## 0.2.56 - Surge energy
 
 - Energy past the full 100 bar is surge: combos (e.g.
   Maximum Tomato plus another food) can reach 200, with
@@ -60,6 +52,14 @@
   `basename()`-check native-cache filenames.
 
 
+
+## 0.2.55 - Feed combos, hungry nudge & housekeeping (S1-S8)
+
+- Feed combos stack two quick feeds; Maximum Tomato pair
+  shouts `MAXIMUM TOMATO MAXIMUM`. Hungry nudge notifies
+  once below 10 energy and naps below 5 until fed.
+- Test `HOME` isolation, CI actions on Node 24, sorted
+  CHANGELOG. Integration on `main`.
 
 ## 0.2.54 - CI actions Node 24 (S6)
 
