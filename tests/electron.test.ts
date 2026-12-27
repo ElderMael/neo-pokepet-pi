@@ -6,14 +6,11 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
-const homeDir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-electron-home-"));
-process.env.HOME = homeDir;
-process.env.PI_POKEPET_PETDEX_DIR = join(homeDir, "pets");
+import { isolateHome } from "./helpers/home.ts";
 
-test.after(() => {
-	rmSync(homeDir, { recursive: true, force: true });
-});
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+const homeDir = isolateHome("neo-pokepet-pi-electron-home-");
+process.env.PI_POKEPET_PETDEX_DIR = join(homeDir, "pets");
 
 async function startManager() {
 	const mod = await import("../extensions/electron-manager.ts");

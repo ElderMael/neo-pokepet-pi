@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-const homeDir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-feed-home-"));
-process.env.HOME = homeDir;
+import { isolateHome } from "./helpers/home.ts";
+
+const homeDir = isolateHome("neo-pokepet-pi-feed-home-");
 const agentDir = join(homeDir, ".pi", "agent");
 mkdirSync(agentDir, { recursive: true });
 const configFile = join(agentDir, "neopokepetpi.json");
-test.after(() => rmSync(homeDir, { recursive: true, force: true }));
 
 async function loadFeed() {
 	const pc = await import("../extensions/pet-controller.ts");

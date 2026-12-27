@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-const homeDir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-config-home-"));
-process.env.HOME = homeDir;
-test.after(() => rmSync(homeDir, { recursive: true, force: true }));
+import { isolateHome } from "./helpers/home.ts";
+
+const homeDir = isolateHome("neo-pokepet-pi-config-home-");
 
 const configFile = join(homeDir, ".pi", "agent", "neopokepetpi.json");
 

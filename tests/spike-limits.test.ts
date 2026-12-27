@@ -1,3 +1,4 @@
+import "./helpers/home.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { resolveConfig } from "../extensions/config.ts";

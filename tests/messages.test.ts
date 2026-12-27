@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-const homeDir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-messages-home-"));
-process.env.HOME = homeDir;
+import { isolateHome } from "./helpers/home.ts";
+
+const homeDir = isolateHome("neo-pokepet-pi-messages-home-");
 const configFile = join(homeDir, ".pi", "agent", "neopokepetpi.json");
 mkdirSync(join(homeDir, ".pi", "agent"), { recursive: true });
-test.after(() => rmSync(homeDir, { recursive: true, force: true }));
 
 async function load() {
 	const config = await import("../extensions/config.ts");

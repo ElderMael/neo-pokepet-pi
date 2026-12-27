@@ -4,13 +4,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { isolateHome } from "./helpers/home.ts";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p: string) => readFileSync(join(repoRoot, p), "utf8");
-const homeDir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-sec-home-"));
-process.env.HOME = homeDir;
+const homeDir = isolateHome("neo-pokepet-pi-sec-home-");
 mkdirSync(join(homeDir, ".pi", "agent"), { recursive: true });
-test.after(() => rmSync(homeDir, { recursive: true, force: true }));
 
 test("should reject atlas sheets over 8192px or frames over 512px", async () => {
 	// given validateAtlasDimensions

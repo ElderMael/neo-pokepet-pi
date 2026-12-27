@@ -5,14 +5,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { isolateHome } from "./helpers/home.ts";
 
-const homeDir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-s11-home-"));
+isolateHome("neo-pokepet-pi-s11-home-");
 const petsDir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-s11-pets-"));
-process.env.HOME = homeDir;
 process.env.PI_POKEPET_PETDEX_DIR = petsDir;
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 test.after(() => {
-	rmSync(homeDir, { recursive: true, force: true });
 	rmSync(petsDir, { recursive: true, force: true });
 });
 

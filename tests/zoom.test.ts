@@ -4,13 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import sharp from "sharp";
+import { isolateHome } from "./helpers/home.ts";
 
-const homeDir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-zoom-home-"));
-process.env.HOME = homeDir;
+const homeDir = isolateHome("neo-pokepet-pi-zoom-home-");
 process.env.PI_POKEPET_SESSIONS_DIR = join(homeDir, "sessions");
 const configFile = join(homeDir, ".pi", "agent", "neopokepetpi.json");
 mkdirSync(join(homeDir, ".pi", "agent"), { recursive: true });
-test.after(() => rmSync(homeDir, { recursive: true, force: true }));
 
 function writeConfig(value: unknown): void {
 	writeFileSync(configFile, JSON.stringify(value));

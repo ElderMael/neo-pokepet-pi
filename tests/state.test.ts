@@ -1,18 +1,15 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { isolateHome } from "./helpers/home.ts";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-const homeDir = mkdtempSync(join(tmpdir(), "neo-pokepet-pi-state-home-"));
-process.env.HOME = homeDir;
+const homeDir = isolateHome("neo-pokepet-pi-state-home-");
 const agentDir = join(homeDir, ".pi", "agent");
 mkdirSync(agentDir, { recursive: true });
-
-test.after(() => rmSync(homeDir, { recursive: true, force: true }));
 
 test("should persist visible and restore it via applySavedState", async () => {
 	// given a saved state with visible:false
