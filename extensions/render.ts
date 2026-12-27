@@ -135,12 +135,32 @@ export function hasLimits(model: { provider: string } | undefined, oauth: boolea
 	return !!model && oauth && (model.provider === "anthropic" || model.provider === "openai-codex");
 }
 
+export interface WindowVisibility {
+	h5: boolean;
+	week: boolean;
+}
+
+/** Per-window visibility (L4). `false` hides both, `true` shows both.
+ *  In `auto`, when polled data exists for the provider, each window is
+ *  shown only when that window has polled data; with no polled data at
+ *  all, both follow the `hasLimit` heuristic. Energy always shows. */
+export function windowVisibility(
+	enabled: "auto" | boolean | undefined,
+	hasLimit: boolean,
+	polled: PolledLimits,
+): WindowVisibility {
+	if (enabled === false) return { h5: false, week: false };
+	if (enabled === true) return { h5: true, week: true };
+	if (hasLimit && (polled.h5 || polled.week)) return { h5: !!polled.h5, week: !!polled.week };
+	return { h5: hasLimit, week: hasLimit };
+}
+
 export function statusMeterLines(
 	bars: BarsConfig = loadConfig().bars,
 	theme: ThemeSource = resolveLiveTheme(bars.theme) ?? {},
 	customBars: CustomBarConfig[] = loadConfig().customBars,
 	warn?: (message: string) => void,
-	showLimits?: boolean,
+	showLimits?: WindowVisibility,
 ): string[] {
 	const { bars: resolved, warnings } = resolveCustomBars(customBars);
 	for (const warning of warnings) warn?.(warning);
@@ -149,7 +169,7 @@ export function statusMeterLines(
 	const byId = new Map(resolved.map((barDef) => [barDef.id, barDef]));
 	const segments: string[] = [];
 	for (const id of ["energy", "h5", "week"] as const) {
-		if (showLimits === false && id !== "energy" && !byId.has(id)) continue;
+		if (id !== "energy" && showLimits?.[id] === false && !byId.has(id)) continue;
 		const replacement = byId.get(id);
 		if (replacement) {
 			segments.push(customSegment(replacement, bars, theme, polled));
@@ -189,8 +209,15 @@ export function statusMeterLines(
 			);
 		}
 	}
-	for (const barDef of resolved)
-		if (!["energy", "h5", "week"].includes(barDef.id)) segments.push(customSegment(barDef, bars, theme, polled));
+	for (const barDef of resolved) {
+		if (["energy", "h5", "week"].includes(barDef.id)) continue;
+		if (
+			(barDef.source === "h5" && showLimits?.h5 === false) ||
+			(barDef.source === "week" && showLimits?.week === false)
+		)
+			continue;
+		segments.push(customSegment(barDef, bars, theme, polled));
+	}
 	const rows: string[] = [];
 	for (let i = 0; i < segments.length; i += BARS_PER_ROW) rows.push(segments.slice(i, i + BARS_PER_ROW).join("  "));
 	return rows;
@@ -233,13 +260,14 @@ export function render(): void {
 
 	const config = loadConfig();
 	const warnMeter = (message: string) => runtime.ctxRef?.ui.notify(message, "error");
-	const showLimits =
-		config.bars.enabled === true ||
-		(config.bars.enabled === "auto" &&
-			hasLimits(
-				runtime.ctxRef.model,
-				runtime.ctxRef.model ? runtime.ctxRef.modelRegistry.isUsingOAuth(runtime.ctxRef.model) : false,
-			));
+	const showLimits = windowVisibility(
+		config.bars.enabled,
+		hasLimits(
+			runtime.ctxRef.model,
+			runtime.ctxRef.model ? runtime.ctxRef.modelRegistry.isUsingOAuth(runtime.ctxRef.model) : false,
+		),
+		getLimits(),
+	);
 	const dialog = config.dialog;
 	const zoom = clampZoom(config.zoom);
 	const maxColumns = widgetColumns();

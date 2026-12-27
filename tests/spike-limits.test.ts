@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { resolveConfig } from "../extensions/config.ts";
-import { pollLimits, resetLimits } from "../extensions/limits.ts";
-import { hasLimits, statusMeterLines } from "../extensions/render.ts";
+import { getLimits, pollLimits, resetLimits } from "../extensions/limits.ts";
+import { hasLimits, statusMeterLines, windowVisibility } from "../extensions/render.ts";
 import { state } from "../extensions/state.ts";
 
 function fakeFetch(payload: unknown) {
@@ -14,6 +14,16 @@ async function pollAnthropic(payload: unknown): Promise<void> {
 	const now = Date.now();
 	await pollLimits(
 		{ provider: "anthropic" },
+		{ getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "test-token" }) },
+		{ now: () => now, fetchImpl: fakeFetch(payload), force: true },
+	);
+}
+
+async function pollCodex(payload: unknown): Promise<void> {
+	resetLimits();
+	const now = Date.now();
+	await pollLimits(
+		{ provider: "openai-codex" },
 		{ getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "test-token" }) },
 		{ now: () => now, fetchImpl: fakeFetch(payload), force: true },
 	);
@@ -40,7 +50,7 @@ describe("SPIKE bars.enabled auto-detection", () => {
 		state.capWeek = 50_000_000;
 		await pollAnthropic({ five_hour: { utilization: 42 }, seven_day: { utilization: 7 } });
 		// when: rendering the meter
-		const lines = statusMeterLines(undefined, undefined, [], undefined, true).join("\n");
+		const lines = statusMeterLines(undefined, undefined, [], undefined, { h5: true, week: true }).join("\n");
 		// then: polled % are shown for both windows
 		assert.match(lines, /5h.*42%/);
 		assert.match(lines, /wk.*7%/);
@@ -51,7 +61,7 @@ describe("SPIKE bars.enabled auto-detection", () => {
 		await pollAnthropic({ five_hour: { utilization: 42 }, seven_day: { utilization: 7 } });
 		await pollAnthropic({ five_hour: { utilization: 88 }, seven_day: { utilization: 7 } });
 		// when: rendering the meter
-		const lines = statusMeterLines(undefined, undefined, [], undefined, true).join("\n");
+		const lines = statusMeterLines(undefined, undefined, [], undefined, { h5: true, week: true }).join("\n");
 		// then: 88% replaces 42%
 		assert.match(lines, /5h.*88%/);
 		assert.doesNotMatch(lines, /42%/);
@@ -61,7 +71,7 @@ describe("SPIKE bars.enabled auto-detection", () => {
 		// given: only h5 polled; week has no polled value
 		await pollAnthropic({ five_hour: { utilization: 42 } });
 		// when: rendering the meter
-		const lines = statusMeterLines(undefined, undefined, [], undefined, true).join("\n");
+		const lines = statusMeterLines(undefined, undefined, [], undefined, { h5: true, week: true }).join("\n");
 		// then: h5 is polled and wk still renders (local fallback, L4 hides later)
 		assert.match(lines, /5h.*42%/);
 		assert.match(lines, /wk/);
@@ -82,11 +92,94 @@ describe("SPIKE bars.enabled auto-detection", () => {
 	});
 
 	test("showLimits=false hides 5h/wk, keeps energy", () => {
-		const lines = statusMeterLines(undefined, undefined, [], undefined, false).join("\n");
+		const lines = statusMeterLines(undefined, undefined, [], undefined, { h5: false, week: false }).join("\n");
 		assert.match(lines, /♥/); // energy segment
 		assert.doesNotMatch(lines, /5h|wk/);
-		const shown = statusMeterLines(undefined, undefined, [], undefined, true).join("\n");
+		const shown = statusMeterLines(undefined, undefined, [], undefined, { h5: true, week: true }).join("\n");
 		assert.match(shown, /5h/);
+	});
+
+	test("should hide only wk when auto polled data has h5 but no week", async () => {
+		// given: Anthropic polled data for h5 only
+		await pollAnthropic({ five_hour: { utilization: 42 } });
+		// when: deciding visibility in auto for a limits provider
+		const visibility = windowVisibility("auto", true, getLimits());
+		// then: h5 shows, wk hides, and the meter keeps energy + 5h only
+		assert.deepEqual(visibility, { h5: true, week: false });
+		const lines = statusMeterLines(undefined, undefined, [], undefined, visibility).join("\n");
+		assert.match(lines, /♥/);
+		assert.match(lines, /5h.*42%/);
+		assert.doesNotMatch(lines, /wk/);
+	});
+
+	test("should hide only 5h when auto polled data has week but no h5", async () => {
+		// given: Codex polled data for the weekly window only
+		await pollCodex({
+			rate_limit: { secondary_window: { used_percent: 7, limit_window_seconds: 604800 } },
+		});
+		// when: deciding visibility in auto for a limits provider
+		const visibility = windowVisibility("auto", true, getLimits());
+		// then: week shows, h5 hides, and the meter keeps energy + wk only
+		assert.deepEqual(visibility, { h5: false, week: true });
+		const lines = statusMeterLines(undefined, undefined, [], undefined, visibility).join("\n");
+		assert.match(lines, /♥/);
+		assert.match(lines, /wk.*7%/);
+		assert.doesNotMatch(lines, /5h/);
+	});
+
+	test("should keep the hasLimits heuristic in auto when no polled data exists", () => {
+		// given: no polled data at all
+		// when: deciding visibility in auto with and without limits
+		const withLimits = windowVisibility("auto", true, {});
+		const withoutLimits = windowVisibility("auto", false, {});
+		// then: both windows follow hasLimits, as before L4
+		assert.deepEqual(withLimits, { h5: true, week: true });
+		assert.deepEqual(withoutLimits, { h5: false, week: false });
+	});
+
+	test("should show both windows when enabled is true and hide both when false", async () => {
+		// given: polled data for h5 only
+		await pollAnthropic({ five_hour: { utilization: 42 } });
+		// when: deciding visibility outside auto
+		const forced = windowVisibility(true, false, getLimits());
+		const hidden = windowVisibility(false, true, getLimits());
+		// then: true shows both, false hides both regardless of polled data
+		assert.deepEqual(forced, { h5: true, week: true });
+		assert.deepEqual(hidden, { h5: false, week: false });
+	});
+
+	test("should hide appended h5/week custom bars per window", async () => {
+		// given: polled h5 only and appended custom bars for both sources
+		await pollAnthropic({ five_hour: { utilization: 42 } });
+		// when: rendering with wk hidden
+		const rows = statusMeterLines(
+			undefined,
+			undefined,
+			[
+				{ id: "x5", label: "X5", source: "h5", cells: 6 },
+				{ id: "xw", label: "XW", source: "week", cells: 6 },
+			],
+			undefined,
+			{ h5: true, week: false },
+		);
+		// then: only the h5 custom bar renders
+		assert.match(rows.join("\n"), /X5.*42%/);
+		assert.doesNotMatch(rows.join("\n"), /XW/);
+	});
+
+	test("should keep a replace-by-id week bar when week is hidden", async () => {
+		// given: polled h5 only and a custom bar replacing the built-in week slot
+		await pollAnthropic({ five_hour: { utilization: 42 } });
+		// when: rendering with wk hidden
+		const rows = statusMeterLines(
+			undefined,
+			undefined,
+			[{ id: "week", label: "WEEK", source: "week", cells: 6 }],
+			undefined,
+			{ h5: true, week: false },
+		);
+		// then: replace-by-id still wins over per-window hiding
+		assert.match(rows.join("\n"), /WEEK/);
 	});
 
 	afterEach(() => resetLimits());
