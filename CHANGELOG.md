@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.45 - CI actions Node 24 (re-verified)
+
+- Re-verified `actions/checkout@v5` and `actions/setup-node@v5`
+  in `lint.yml` and `publish.yml`: both actions' `action.yml`
+  declare `runs.using: node24` (no workflow change needed).
+
 ## 0.2.44 - Feed combos fix (S1 attempt 2, deduplicated)
 
 - Removed the duplicate 0.2.42 entry (same fix, already
