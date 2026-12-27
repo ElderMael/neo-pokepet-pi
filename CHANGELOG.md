@@ -38,6 +38,13 @@
 
 # Changelog
 
+## 0.2.24 - SPIKE bars.enabled auto-detection
+
+- `bars.enabled`: `"auto"` (default) shows 5h/weekly
+  only for OAuth anthropic/openai-codex models;
+  `true`/`false` override. Energy always shows.
+  Schema + README updated; issue #50.
+
 ## 0.2.23 - Tracked config example + JSON Schema
 
 - Tracked `neopokepetpi.json` at the repo root: the

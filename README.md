@@ -280,6 +280,7 @@ captured from exactly this shape
 | `bars.thresholds` | `[{ "pct": 70 }, { "pct": 90 }]` | `pct` 0–100, max 20. Fallback colours when a colour is unresolvable: below lowest `84`, lowest band `214`, middle bands `226`, highest `203` (single threshold → `214`). |
 | `bars.colors` | `{ energy/h5/week: "accent" }` | Keyed by bar `id`, then by custom-bar `source`. Value: theme-var name, hex, `okhsl(...)`, `"256:214"`/`"214"`, or a 256 number (0–255). A config colour beats the theme; truecolor when `COLORTERM`/`TERM` advertises it (else 256), `NO_COLOR` disables colour. |
 | `bars.theme` | `"live"` | `"live"` = current pi theme (`getTheme`/`ui.theme`, cached by name+mtime); any other string is a theme name. |
+| `bars.enabled` | `"auto"` | `true`/`false`/`"auto"`. `"auto"` shows 5h/weekly only for OAuth `anthropic`/`openai-codex` models; energy always shows. Heuristic only: pi exposes no real limit. |
 | `messages.pets.<slug>` | `{}` (generic) | Slug = `asciiPetKey` (ASCII) or `imagePetSlug` (Petdex). Max 20 packs. |
 | `messages.pets.<slug>.mood` | generic `MESSAGES` | Keys: `hatch`, `idle`, `talking`, `thinking`, `working`, `happy`, `panic`, `sleep`, `guard`, `running`. Empty arrays fall through per mood. |
 | `messages.pets.<slug>.workingVoices` | generic voices | Working lines fall back to generic `WORKING_BASE` + the generic voice for the pet (`pikachu` fallback). |

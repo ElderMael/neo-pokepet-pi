@@ -75,6 +75,11 @@
           "maxLength": 64,
           "default": "live",
           "description": "\"live\" = current pi theme (getTheme/ui.theme); any other string is a theme name."
+        },
+        "enabled": {
+          "anyOf": [{ "type": "boolean" }, { "const": "auto" }],
+          "default": "auto",
+          "description": "5h/weekly bars: true, false, or \"auto\" (OAuth anthropic/openai-codex only). Energy always shows. SPIKE heuristic: pi exposes no real limit, so auto guesses from OAuth + provider."
         }
       }
     },
