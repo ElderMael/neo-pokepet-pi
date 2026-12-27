@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.55 - Feed combos, hungry nudge & housekeeping (S1-S8)
+
+- Feed combos stack two quick feeds; Maximum Tomato pair
+  shouts `MAXIMUM TOMATO MAXIMUM`. Hungry nudge notifies
+  once below 10 energy and naps below 5 until fed.
+- Test `HOME` isolation, CI actions on Node 24, sorted
+  CHANGELOG. Integration on `main`.
+
 ## 0.2.54 - CI actions Node 24 (S6)
 
 - Re-verified `actions/checkout@v5` and `actions/setup-node@v5`
