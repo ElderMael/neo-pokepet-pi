@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.42 - Feed combos fix
+
+- `feedComboNotify` reports the applied combo amount
+  (`result.amount`), so explicit-amount combos like `feed 30`
+  then `feed berry` show `(+45 energy)`; locked the 3000 ms
+  window edge with a test.
+
 ## 0.2.41 - Maximum Tomato combo
 
 - Exactly two Maximum Tomatoes in a feed combo shout
