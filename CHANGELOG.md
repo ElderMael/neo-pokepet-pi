@@ -1,13 +1,12 @@
 # Changelog
 
-## 0.2.47 - Integration (S8)
+## 0.2.48 - Test isolation (HOME race, guard)
 
-- All slices (feed combos, Maximum Tomato combo, hungry
-  nudge notify/nap, HOME test isolation, CI Node 24,
-  CHANGELOG order) merged on `main`: `npm test` 328/328,
-  `npm run lint` and `npm run typecheck` green. The
-  duplicate 0.2.43 release-bump pair was deduplicated
-  at 0.2.44; this bump supersedes it.
+- Strengthened the `home-isolation` guard to cover the
+  static-import-first path: `tests/helpers/home.ts` is imported
+  before `extensions/state.ts`, asserting `saveState()` lands
+  under the isolated `HOME`. Verified 8 consecutive `npm test`
+  runs at 329/329, plus lint and typecheck.
 
 ## Unreleased - `running` messages and typecheck gate (#6)
 
@@ -51,6 +50,15 @@
   write the PID file with `O_EXCL`/0600, re-verify companions
   with `isPokepetCompanion()` before killing, and
   `basename()`-check native-cache filenames.
+
+## 0.2.47 - Integration (S8)
+
+- All slices (feed combos, Maximum Tomato combo, hungry
+  nudge notify/nap, HOME test isolation, CI Node 24,
+  CHANGELOG order) merged on `main`: `npm test` 328/328,
+  `npm run lint` and `npm run typecheck` green. The
+  duplicate 0.2.43 release-bump pair was deduplicated
+  at 0.2.44; this bump supersedes it.
 
 ## 0.2.46 - CHANGELOG order (Unreleased on top)
 
