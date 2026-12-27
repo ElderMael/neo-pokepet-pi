@@ -109,7 +109,7 @@ test("should resolve the live theme by name and mtime, falling back only to ui.t
 	const other = join(dir, "other.json");
 	writeFileSync(cur, JSON.stringify({ name: "cur", vars: { a: "okhsl(0 100% 50%)" }, colors: {} }));
 	writeFileSync(other, JSON.stringify({ name: "other", vars: { a: "okhsl(120 100% 50%)" }, colors: {} }));
-	const { loadThemeFile, resolveLiveTheme, clearThemeCache } = await import("../extensions/theme.ts");
+	const { resolveLiveTheme, clearThemeCache } = await import("../extensions/theme.ts");
 	const { runtime } = await import("../extensions/runtime.ts");
 	clearThemeCache();
 	runtime.ctxRef = {

@@ -1,27 +1,27 @@
 {
-  "$schema": "https://raw.githubusercontent.com/ElderMael/neo-pokepet-pi/main/neopokepetpi.schema.json",
-  "feed": { "amount": 30 },
-  "bars": {
-    "glyphs": { "filled": "▓", "empty": "░" },
-    "cells": { "energy": 4, "h5": 6, "week": 6 },
-    "thresholds": [{ "pct": 70 }, { "pct": 90 }],
-    "colors": { "energy": "accent", "h5": "accent", "week": "accent" },
-    "theme": "live"
-  },
-  "messages": {
-    "pets": {
-      "pikachu": {
-        "mood": { "idle": ["pika idle"] },
-        "workingVoices": ["pika voice"],
-        "time": { "morning": ["pika morning"] },
-        "intent": { "test": { "run": "pika running", "ok": ["pika ok"], "fail": ["pika fail"] } }
-      }
-    }
-  },
-  "dialog": { "placement": "belowEditor", "position": "right" },
-  "zoom": 1.0,
-  "customBars": [
-    { "id": "cost", "label": "cost", "source": "costH5", "cap": 10, "cells": 6 },
-    { "id": "1h", "label": "1h", "source": "h5", "window": 60, "cap": 2000000, "cells": 6 }
-  ]
+	"$schema": "https://raw.githubusercontent.com/ElderMael/neo-pokepet-pi/main/neopokepetpi.schema.json",
+	"feed": { "amount": 30 },
+	"bars": {
+		"glyphs": { "filled": "▓", "empty": "░" },
+		"cells": { "energy": 4, "h5": 6, "week": 6 },
+		"thresholds": [{ "pct": 70 }, { "pct": 90 }],
+		"colors": { "energy": "accent", "h5": "accent", "week": "accent" },
+		"theme": "live"
+	},
+	"messages": {
+		"pets": {
+			"pikachu": {
+				"mood": { "idle": ["pika idle"] },
+				"workingVoices": ["pika voice"],
+				"time": { "morning": ["pika morning"] },
+				"intent": { "test": { "run": "pika running", "ok": ["pika ok"], "fail": ["pika fail"] } }
+			}
+		}
+	},
+	"dialog": { "placement": "belowEditor", "position": "right" },
+	"zoom": 1.0,
+	"customBars": [
+		{ "id": "cost", "label": "cost", "source": "costH5", "cap": 10, "cells": 6 },
+		{ "id": "1h", "label": "1h", "source": "h5", "window": 60, "cap": 2000000, "cells": 6 }
+	]
 }

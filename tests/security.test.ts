@@ -402,8 +402,8 @@ test("should install a CLI pet with a nested spritesheetPath", async () => {
 		// server lives in this process, so a sync spawn would starve it)
 		const result = await new Promise<{ status: number; stderr: string }>((resolveRun, rejectRun) => {
 			const childEnv = { ...process.env };
-			childEnv["PI_POKEPET_PETDEX_DIR"] = cliPetsDir;
-			childEnv["PI_POKEPET_PETDEX_MANIFEST_URL"] = `http://127.0.0.1:${port}/api/manifest`;
+			childEnv.PI_POKEPET_PETDEX_DIR = cliPetsDir;
+			childEnv.PI_POKEPET_PETDEX_MANIFEST_URL = `http://127.0.0.1:${port}/api/manifest`;
 			const child = spawn(process.execPath, [join(repoRoot, "scripts", "cli.js"), "add", "nested-pet"], {
 				env: childEnv,
 			});

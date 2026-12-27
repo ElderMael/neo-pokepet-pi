@@ -58,6 +58,7 @@ describe("SPIKE bars.enabled auto-detection", () => {
 		// given: polled 42%/7% (local caps would give 0% with no tokens)
 		state.cap5h = 10_000_000;
 		state.capWeek = 50_000_000;
+		// biome-ignore lint/style/useNamingConvention: API field names
 		await pollAnthropic({ five_hour: { utilization: 42 }, seven_day: { utilization: 7 } });
 		// when: rendering the meter
 		const lines = statusMeterLines(undefined, undefined, [], undefined, { h5: true, week: true }).join("\n");
@@ -68,7 +69,9 @@ describe("SPIKE bars.enabled auto-detection", () => {
 
 	test("should show the new polled % after a repoll", async () => {
 		// given: a first poll at 42%, then a repoll at 88%
+		// biome-ignore lint/style/useNamingConvention: API field names
 		await pollAnthropic({ five_hour: { utilization: 42 }, seven_day: { utilization: 7 } });
+		// biome-ignore lint/style/useNamingConvention: API field names
 		await pollAnthropic({ five_hour: { utilization: 88 }, seven_day: { utilization: 7 } });
 		// when: rendering the meter
 		const lines = statusMeterLines(undefined, undefined, [], undefined, { h5: true, week: true }).join("\n");
@@ -79,6 +82,7 @@ describe("SPIKE bars.enabled auto-detection", () => {
 
 	test("should fall back locally for a window with no polled %", async () => {
 		// given: only h5 polled; week has no polled value
+		// biome-ignore lint/style/useNamingConvention: API field names
 		await pollAnthropic({ five_hour: { utilization: 42 } });
 		// when: rendering the meter
 		const lines = statusMeterLines(undefined, undefined, [], undefined, { h5: true, week: true }).join("\n");
@@ -90,6 +94,7 @@ describe("SPIKE bars.enabled auto-detection", () => {
 
 	test("should use polled % for custom h5/week bars", async () => {
 		// given: polled 42%/7% and custom bars for both sources
+		// biome-ignore lint/style/useNamingConvention: API field names
 		await pollAnthropic({ five_hour: { utilization: 42 }, seven_day: { utilization: 7 } });
 		// when: rendering custom h5 and week bars
 		const rows = statusMeterLines(undefined, undefined, [
@@ -111,6 +116,7 @@ describe("SPIKE bars.enabled auto-detection", () => {
 
 	test("should hide only wk when auto polled data has h5 but no week", async () => {
 		// given: Anthropic polled data for h5 only
+		// biome-ignore lint/style/useNamingConvention: API field names
 		await pollAnthropic({ five_hour: { utilization: 42 } });
 		// when: deciding visibility in auto for a limits provider
 		const visibility = windowVisibility("auto", true, getLimits());
@@ -125,6 +131,7 @@ describe("SPIKE bars.enabled auto-detection", () => {
 	test("should hide only 5h when auto polled data has week but no h5", async () => {
 		// given: Codex polled data for the weekly window only
 		await pollCodex({
+			// biome-ignore lint/style/useNamingConvention: API field names
 			rate_limit: { secondary_window: { used_percent: 7, limit_window_seconds: 604800 } },
 		});
 		// when: deciding visibility in auto for a limits provider
@@ -149,6 +156,7 @@ describe("SPIKE bars.enabled auto-detection", () => {
 
 	test("should show both windows when enabled is true and hide both when false", async () => {
 		// given: polled data for h5 only
+		// biome-ignore lint/style/useNamingConvention: API field names
 		await pollAnthropic({ five_hour: { utilization: 42 } });
 		// when: deciding visibility outside auto
 		const forced = windowVisibility(true, false, getLimits());
@@ -160,6 +168,7 @@ describe("SPIKE bars.enabled auto-detection", () => {
 
 	test("should hide appended h5/week custom bars per window", async () => {
 		// given: polled h5 only and appended custom bars for both sources
+		// biome-ignore lint/style/useNamingConvention: API field names
 		await pollAnthropic({ five_hour: { utilization: 42 } });
 		// when: rendering with wk hidden
 		const rows = statusMeterLines(
@@ -179,6 +188,7 @@ describe("SPIKE bars.enabled auto-detection", () => {
 
 	test("should keep a replace-by-id week bar when week is hidden", async () => {
 		// given: polled h5 only and a custom bar replacing the built-in week slot
+		// biome-ignore lint/style/useNamingConvention: API field names
 		await pollAnthropic({ five_hour: { utilization: 42 } });
 		// when: rendering with wk hidden
 		const rows = statusMeterLines(
@@ -194,6 +204,7 @@ describe("SPIKE bars.enabled auto-detection", () => {
 
 	test("should keep the old % in the meter after a failed poll", async () => {
 		// given: a successful 42%/7% poll, then a 401 poll past the interval
+		// biome-ignore lint/style/useNamingConvention: API field names
 		await pollAnthropic({ five_hour: { utilization: 42 }, seven_day: { utilization: 7 } });
 		await pollLimits(
 			{ provider: "anthropic" },
@@ -213,6 +224,7 @@ describe("SPIKE bars.enabled auto-detection", () => {
 
 	test("should use stale last-good % in the meter when polled data is stale", async () => {
 		// given: a poll fetched just past the TTL, so getLimits() is empty
+		// biome-ignore lint/style/useNamingConvention: API field names
 		await pollStaleAnthropic({ five_hour: { utilization: 42 }, seven_day: { utilization: 7 } });
 		assert.deepEqual(getLimits(), {});
 		// when: rendering with both windows shown
@@ -248,6 +260,7 @@ describe("SPIKE bars.enabled auto-detection", () => {
 
 	test("should not warn on a failed poll", async () => {
 		// given: a successful poll, then a failed poll
+		// biome-ignore lint/style/useNamingConvention: API field names
 		await pollAnthropic({ five_hour: { utilization: 42 }, seven_day: { utilization: 7 } });
 		await pollLimits(
 			{ provider: "anthropic" },
@@ -260,7 +273,9 @@ describe("SPIKE bars.enabled auto-detection", () => {
 		);
 		// when: rendering with a warn spy
 		const warnings: string[] = [];
-		const lines = statusMeterLines(undefined, undefined, [], (m) => warnings.push(m), { h5: true, week: true }).join("\n");
+		const lines = statusMeterLines(undefined, undefined, [], (m) => warnings.push(m), { h5: true, week: true }).join(
+			"\n",
+		);
 		// then: no warning and last-good % hold
 		assert.deepEqual(warnings, []);
 		assert.match(lines, /5h.*42%/);

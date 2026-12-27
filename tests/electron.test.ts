@@ -116,7 +116,7 @@ test("should not throw on multibyte token candidates and rotate the token on res
 	const expected = "a".repeat(64);
 	// when the candidate has the same char length but more bytes
 	// then it is simply invalid, not a timingSafeEqual RangeError
-	assert.equal(isValidToken("\u00e9" + "a".repeat(63), expected), false);
+	assert.equal(isValidToken(`\u00e9${"a".repeat(63)}`, expected), false);
 	assert.equal(isValidToken(expected, expected), true);
 	// given a running manager
 	const first = await startManager();
