@@ -8,7 +8,7 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 import { awakeInfo, awakePid, isAwake, startAwake, stopAwake } from "./awake.ts";
 import { MAX_ZOOM, MIN_ZOOM, parseFeedAmount, parseZoom, setZoom } from "./config.ts";
-import { feedNotify, MESSAGES } from "./content.ts";
+import { FEED_FOOD_COMPLETIONS, feedNotify, MESSAGES, parseFeedFood } from "./content.ts";
 import { DIALOG_PRESETS, parseDialogPreset, setDialog } from "./dialog.ts";
 import {
 	getElectronAvailability,
@@ -236,13 +236,27 @@ export const PET_COMMANDS: PetCommandDef[] = [
 	},
 	{
 		cmd: "feed",
-		usage: "/pet feed [n]",
-		description: "Feed your pet to restore energy (n sets the persistent default)",
-		handler: async (ctx, value) => {
-			const amount = parseFeedAmount(value);
-			if (value && amount === null) return ctx.ui.notify("Usage: /pet feed [n]", "error");
-			const result = feedPetResult(amount ?? undefined);
-			return ctx.ui.notify(feedNotify(displayName(), result, state.message), "info");
+		completions: FEED_FOOD_COMPLETIONS,
+		usage: "/pet feed [n] [food] | [food] [n]",
+		description: "Feed your pet (n sets the persistent default; food e.g. berry, donut)",
+		handler: async (ctx, _value, rest) => {
+			// One number (amount) and/or one food word, in either order;
+			// anything else — or a duplicate — errors without feeding.
+			let amount: number | null = null;
+			let food: ReturnType<typeof parseFeedFood> = null;
+			for (const token of rest) {
+				const parsed = parseFeedAmount(token);
+				if (parsed !== null) {
+					if (amount !== null) return ctx.ui.notify("Usage: /pet feed [n] [food] | [food] [n]", "error");
+					amount = parsed;
+				} else {
+					const parsedFood = parseFeedFood(token);
+					if (!parsedFood || food !== null) return ctx.ui.notify("Usage: /pet feed [n] [food] | [food] [n]", "error");
+					food = parsedFood;
+				}
+			}
+			const result = feedPetResult(amount ?? undefined, food ?? undefined);
+			return ctx.ui.notify(feedNotify(displayName(), result, state.message, result.food), "info");
 		},
 	},
 	{

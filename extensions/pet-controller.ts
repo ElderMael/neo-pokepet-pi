@@ -270,7 +270,7 @@ export interface FeedResult extends FeedResultLike {
  * after, and the food picked — so callers can render fanfare that
  * matches the pet's bubble line exactly.
  */
-export function feedPetResult(amount?: number): FeedResult {
+export function feedPetResult(amount?: number, food?: FeedFood): FeedResult {
 	let resolved: number;
 	if (amount === undefined) {
 		resolved = loadConfig().feed.amount;
@@ -286,15 +286,15 @@ export function feedPetResult(amount?: number): FeedResult {
 		}
 	}
 	const before = Math.round(state.energy);
-	const food = pickFeedFood();
+	const picked = food ?? pickFeedFood();
 	addEnergy(resolved);
 	state.mood = "happy";
-	state.message = feedPetLine(resolved, state.energy, food);
+	state.message = feedPetLine(resolved, state.energy, picked);
 	state.lastActivity = Date.now();
 	saveState();
-	return { amount: resolved, before, energy: state.energy, food };
+	return { amount: resolved, before, energy: state.energy, food: picked };
 }
 
-export function feedPet(amount?: number): number {
-	return feedPetResult(amount).energy;
+export function feedPet(amount?: number, food?: FeedFood): number {
+	return feedPetResult(amount, food).energy;
 }

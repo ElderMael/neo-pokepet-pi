@@ -108,6 +108,55 @@ const FEED_LINES: Record<FeedTier, string[]> = {
 	],
 };
 
+/**
+ * Parse a `/pet feed` food word: case/separator-insensitive, and
+ * trailing `s` tolerated (`berries`, `Oran-Berry`, `DONUT`).
+ * Returns the canonical `FEED_FOODS` entry, or `null` for numbers
+ * and unknown words — so callers can error without feeding.
+ */
+export function parseFeedFood(value: string): FeedFood | null {
+	const key = value
+		.trim()
+		.toLowerCase()
+		.replace(/[\s_-]+/g, "")
+		.replace(/s$/, "");
+	if (!key || /^\d+(\.\d+)?$/.test(key)) return null;
+	const aliases: Record<string, FeedFood> = {};
+	for (const food of FEED_FOODS) {
+		const canonical = food.name
+			.toLowerCase()
+			.replace(/[\s_-]+/g, "")
+			.replace(/s$/, "");
+		aliases[canonical] = food;
+		const base = canonical
+			.replace(/berry$/, "")
+			.replace(/slice$/, "")
+			.replace(/bar$/, "");
+		if (base && base !== canonical) aliases[base] = food;
+	}
+	aliases["snack"] = FEED_FOODS[5]!;
+	aliases["cake"] = FEED_FOODS[7]!;
+	aliases["chocolate"] = FEED_FOODS[11]!;
+	aliases["doughnut"] = FEED_FOODS[9]!;
+	return aliases[key] ?? null;
+}
+
+/** Completions for the first `/pet feed` argument: one alias per food. */
+export const FEED_FOOD_COMPLETIONS: string[] = [
+	"berry",
+	"oran",
+	"sitrus",
+	"pecha",
+	"lum",
+	"snack",
+	"cookie",
+	"cake",
+	"cupcake",
+	"donut",
+	"candy",
+	"chocolate",
+];
+
 /** Random food, falling back to the first entry on an empty pool. */
 export function pickFeedFood(): FeedFood {
 	return FEED_FOODS[Math.floor(Math.random() * FEED_FOODS.length)] ?? FEED_FOODS[0]!;
@@ -147,16 +196,16 @@ export interface FeedResultLike {
  * Multi-line `/pet feed` fanfare notify. Pass the pet's bubble line
  * (from `feedPetResult`) to keep the food consistent with it.
  */
-export function feedNotify(name: string, result: FeedResultLike, petLine?: string): string {
+export function feedNotify(name: string, result: FeedResultLike, petLine?: string, food?: FeedFood): string {
 	const amount = clampFeedAmount(result.amount);
 	const before = Math.round(clampFeedAmount(result.before));
 	const energy = Math.round(clampFeedAmount(result.energy));
 	const display = name.trim() || "Your pet";
-	const food = pickFeedFood();
-	const bubble = petLine?.trim() ? petLine : feedPetLine(amount, energy, food);
+	const picked = food ?? pickFeedFood();
+	const bubble = petLine?.trim() ? petLine : feedPetLine(amount, energy, picked);
 	return [
 		"🎉 FEEDING FANFARE 🎉",
-		`${food.emoji} ${display} just devoured ${/^[aeiou]/i.test(food.name) ? "an" : "a"} ${food.name}! (+${amount} energy)`,
+		`${picked.emoji} ${display} just devoured ${/^[aeiou]/i.test(picked.name) ? "an" : "a"} ${picked.name}! (+${amount} energy)`,
 		`${feedEnergyEmoji(energy)} Energy ${before} → ${energy} ${feedEnergyBar(energy)}`,
 		`💬 "${bubble}"`,
 	].join("\n");

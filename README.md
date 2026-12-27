@@ -43,7 +43,8 @@ pi -e npm:@eldermael/neo-pokepet-pi
 /pet gallery [query]         search the public Petdex gallery
 /pet install <slug>          download and select a Petdex / codex-pets gallery pet
 /pet nick <nickname>         give it a nickname
-/pet feed [n]               restore energy (n sets the persistent default)
+/pet feed [n] [food]       restore energy (n sets the persistent default;
+                            food e.g. berry, oran, donut — either order)
 /pet dialog <pos>           set dialog placement + position (above|below|left|right|aboveEditor|belowEditor)
 /pet limit [5h|week <n>]     show/set rolling token usage caps (e.g. 10m, 50m)
 /pet awake [reason]          keep your system from sleeping
@@ -111,7 +112,9 @@ The feed amount is configurable in
 `~/.pi/agent/neopokepetpi.json` (`feed.amount`, default `30`).
 Bare `/pet feed` uses that amount; `/pet feed <n>` feeds `n`
 (clamped to `0`–`100`) and saves it as the new default.
-Non-numeric values error without feeding or writing. Unknown
+Optionally name a food — `/pet feed berry`, `/pet feed donut 50`,
+`/pet feed 50 donut` — to pick the fanfare food instead of a
+random one. Unknown words error without feeding or writing. Unknown
 keys are ignored and invalid values fall back per-field.
 
 Zoom keeps the `small`/`large` preset and multiplies it:
@@ -274,7 +277,7 @@ captured from exactly this shape
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `feed.amount` | `30` | Clamped 0–100. Bare `/pet feed` and the Electron feed button use it; `/pet feed <n>` feeds `n` and persists it. Non-numeric: error, no write. |
+| `feed.amount` | `30` | Clamped 0–100. Bare `/pet feed` and the Electron feed button use it; `/pet feed <n>` feeds `n` and persists it. Non-numeric: error, no write. `/pet feed [food]` picks the fanfare food (berry, oran, sitrus, pecha, lum, snack, cookie, cake, cupcake, donut, candy, chocolate). |
 | `bars.glyphs.filled` / `.empty` | `"▓"` / `"░"` | Max 4 chars; control/C1/bidi chars stripped. |
 | `bars.cells.energy` / `.h5` / `.week` | `4` / `6` / `6` | Integers 1–32. Custom-bar `cells` fall back by source: `energy`→`energy`, `week`/`costWeek`→`week`, else `h5`. |
 | `bars.thresholds` | `[{ "pct": 70 }, { "pct": 90 }]` | `pct` 0–100, max 20. Fallback colours when a colour is unresolvable: below lowest `84`, lowest band `214`, middle bands `226`, highest `203` (single threshold → `214`). |
