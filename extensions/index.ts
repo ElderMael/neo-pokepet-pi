@@ -34,6 +34,7 @@ import {
 	tick,
 	tickIntervalMs,
 } from "./pet-controller.ts";
+import { pollLimits, startLimitsPolling, stopLimitsPolling } from "./limits.ts";
 import { render } from "./render.ts";
 import { setRenderHook } from "./render-hook.ts";
 import { asciiMon, BALL, pick, runtime } from "./runtime.ts";
@@ -47,6 +48,7 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 	pi.on("session_start", async (_event, ctx) => {
 		runtime.ctxRef = ctx;
 		if (!ctx.hasUI) return;
+		startLimitsPolling(ctx.modelRegistry, () => runtime.ctxRef?.model);
 
 		applySavedState(loadSaved(), (key) => Boolean(MON[key]));
 		if (state.style === "image" && state.imagePetSlug) {
@@ -257,7 +259,10 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 		setMood("working", { message: pick(MESSAGES.working) });
 	});
 	pi.on("agent_end", async () => setMood("happy", { message: "all wrapped up! ✦" }));
-	pi.on("model_select", async () => setMood("happy", { message: "feeling a new power! (model swap) ✦" }));
+	pi.on("model_select", async () => {
+		setMood("happy", { message: "feeling a new power! (model swap) ✦" });
+		if (runtime.ctxRef?.modelRegistry) void pollLimits(runtime.ctxRef.model, runtime.ctxRef.modelRegistry, { force: true });
+	});
 	pi.on("thinking_level_select", async () => {
 		setWorkingLine("thinking");
 		setMood("working", { message: "powering up... *thinking harder*" });
@@ -268,6 +273,7 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 	pi.on("session_shutdown", async () => {
 		saveState();
 		clearWorkingLine();
+		stopLimitsPolling();
 		stopAwake();
 		stopElectronManager();
 		if (runtime.animTimer) {
