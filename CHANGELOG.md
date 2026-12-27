@@ -38,19 +38,18 @@
 
 # Changelog
 
-## Unreleased - Polled limits (L6)
+## 0.2.25 - Polled provider limits (L1-L7)
 
-- `bars.enabled` now documents polled,
-  per-window behaviour: `auto` shows a
-  window only when polled/last-good
-  data exists; `true` forces both
-  (polled → last-good → heuristic);
-  `false` hides both. Polling
-  defaults (5-minute interval, 5s
-  timeout, fallback, no notify) are
-  code constants, not config keys.
-  Schema + README updated; no key
-  added.
+- 5h/weekly bars poll Anthropic/Codex
+  usage APIs every 5 minutes (auth via
+  pi OAuth), fall back polled →
+  last-good → heuristic, and hide per
+  window in `bars.enabled: "auto"`
+  when a window has no data. No new
+  config keys; no notify on poll
+  failure. Fresh `demo.png` shows
+  polled 42%/7% and a hidden weekly
+  bar; spike acceptance checked.
 
 ## 0.2.24 - SPIKE bars.enabled auto-detection
 

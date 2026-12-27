@@ -1,6 +1,6 @@
 # SPIKE: disable 5h/weekly bars when the model has no limits
 
-Status: research only, no implementation.
+Status: implemented (L1–L7, 0.2.25).
 Date: 2026-12-26. Base: `653efb4` (0.2.23).
 
 ## Question
@@ -98,15 +98,20 @@ Gap: no first-class `bars.show` /
 
 ## Acceptance (spike done when)
 
-- [ ] A pi maintainer confirms whether (3)
-      exists or is planned, or a header /
-      usage event is exposed.
-- [ ] One option picked; if (3), the
-      `neopokepetpi.json` schema updated
-      with `bars.enabled` + auto-detect.
-- [ ] Demo: switch to a local model and
-      5h/wk bars disappear; back to Claude
-      and they return.
+- [x] Option (4) picked instead of (3):
+      poll Anthropic/Codex usage APIs
+      (L1, `docs/plans/limit-polling.md`).
+- [x] Schema updated with `bars.enabled`
+      (L6): `auto` shows a window only
+      when polled/last-good data exists;
+      `true` forces both, `false` hides
+      both. No new config keys.
+- [x] Demo: `demo.png` (L7, fixtures)
+      shows polled 42%/7% with both
+      bars, then a 5h-only poll with
+      the weekly bar hidden; tests
+      cover local-model/no-data `auto`
+      hiding both bars.
 
 ## Out of scope
 
