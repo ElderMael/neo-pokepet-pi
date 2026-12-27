@@ -1,11 +1,11 @@
 # Changelog
 
-## 0.2.53 - Maximum Tomato combo (S2)
+## 0.2.54 - CI actions Node 24 (S6)
 
-- Exactly two Maximum Tomatoes in a feed combo shout
-  `MAXIMUM TOMATO MAXIMUM (Kirby)` in the bubble and notify
-  (keyed by name/emoji via `isMaximumTomatoPair`); three,
-  or Maximum Tomato with another food, stay generic.
+- Re-verified `actions/checkout@v5` and `actions/setup-node@v5`
+  in `lint.yml` and `publish.yml` (bumped in `bccd1cf`):
+  both actions' `action.yml` declare `runs.using: node24`
+  (no workflow change needed).
 
 ## Unreleased - `running` messages and typecheck gate (#6)
 
@@ -49,6 +49,14 @@
   write the PID file with `O_EXCL`/0600, re-verify companions
   with `isPokepetCompanion()` before killing, and
   `basename()`-check native-cache filenames.
+
+
+## 0.2.53 - Maximum Tomato combo (S2)
+
+- Exactly two Maximum Tomatoes in a feed combo shout
+  `MAXIMUM TOMATO MAXIMUM (Kirby)` in the bubble and notify
+  (keyed by name/emoji via `isMaximumTomatoPair`); three,
+  or Maximum Tomato with another food, stay generic.
 
 ## 0.2.52 - Hungry nap until fed (S4)
 
