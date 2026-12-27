@@ -1,6 +1,6 @@
 {
 	"name": "@eldermael/neo-pokepet-pi",
-	"version": "0.2.49",
+	"version": "0.2.50",
 	"bin": {
 		"neo-pokepet-pi": "scripts/cli.js",
 		"neo-pets": "scripts/cli.js",

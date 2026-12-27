@@ -1,11 +1,11 @@
 # Changelog
 
-## 0.2.49 - Integration (S8)
+## 0.2.50 - Feed combos (S1 attempt 3)
 
-- Fixed the flaky `workingVoices` test (400 picks instead of
-  40, so an 8-line pool is sampled reliably) after CI Lint
-  failed on `ac22da9`; all slices on `main` with `npm test`,
-  `npm run lint` and `npm run typecheck` green.
+- Feed combos (core, `0.2.33` in the original plan) landed
+  as `0.2.36`/`0.2.44`; this attempt freezes the clock in
+  the 3000 ms combo-window edge test so it cannot flake
+  when a real clock tick makes the diff 3001 ms.
 
 ## Unreleased - `running` messages and typecheck gate (#6)
 
@@ -49,6 +49,13 @@
   write the PID file with `O_EXCL`/0600, re-verify companions
   with `isPokepetCompanion()` before killing, and
   `basename()`-check native-cache filenames.
+
+## 0.2.49 - Integration (S8)
+
+- Fixed the flaky `workingVoices` test (400 picks instead of
+  40, so an 8-line pool is sampled reliably) after CI Lint
+  failed on `ac22da9`; all slices on `main` with `npm test`,
+  `npm run lint` and `npm run typecheck` green.
 
 ## 0.2.48 - Test isolation (HOME race, guard)
 
