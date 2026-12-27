@@ -67,6 +67,17 @@ function updatePetSize() {
 }
 updatePetSize();
 window.addEventListener("resize", updatePetSize);
+// Energy bar: base fill for 0–100, golden surge segment past 100.
+function updateEnergyBar(energy) {
+	const base = document.getElementById("energy-base");
+	const surge = document.getElementById("energy-surge");
+	const label = document.getElementById("energy-label");
+	if (!base || !surge || !label) return;
+	base.style.width = `${Math.min(100, Math.max(0, energy))}%`;
+	surge.style.width = `${Math.max(0, Math.min(100, energy - 100))}%`;
+	label.textContent = `♥ ${Math.round(energy)}`;
+}
+
 const petContainer = document.getElementById("pet-container");
 const canvas = document.getElementById("pet-canvas");
 const ctx = canvas.getContext("2d");
@@ -265,6 +276,7 @@ async function connectToAgent() {
 
 		const slugChanged = data.slug !== state.slug;
 		state = data;
+		updateEnergyBar(state.energy);
 
 		if (!clickActive) {
 			showBubble(state.message, 5000);

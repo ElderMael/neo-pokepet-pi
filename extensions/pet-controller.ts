@@ -40,7 +40,7 @@ import {
 } from "./petdex.ts";
 import { callRender } from "./render-hook.ts";
 import { asciiMon, isPetdexStyle, pick, runtime } from "./runtime.ts";
-import { ENERGY_DECAY_PER_MS, saveState, state } from "./state.ts";
+import { decayedEnergy, saveState, state } from "./state.ts";
 import { prepareTerminalSprite, resetTerminalSprite } from "./terminal-sprite.ts";
 
 export { uninstallPetdexPet };
@@ -157,7 +157,7 @@ export function tick(): void {
 	if (!state.visible) return;
 	state.frameIdx++;
 	if (state.energy >= 20) state.hungryNotified = false;
-	addEnergy(-elapsed * ENERGY_DECAY_PER_MS);
+	state.energy = decayedEnergy(state.energy, elapsed);
 	if (state.energy < 10 && !state.hungryNotified && runtime.ctxRef) {
 		state.hungryNotified = true;
 		runtime.ctxRef?.ui.notify("🍇 hungry! feed me? (/pet feed)", "info");

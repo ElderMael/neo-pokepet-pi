@@ -119,9 +119,23 @@ test("should tier feed fanfare by amount and clamp out-of-range amounts", async 
 	assert.equal(feedTier(30), "feast");
 	assert.equal(feedTier(60), "banquet");
 	assert.equal(feedTier(100), "legendary");
-	assert.equal(feedTier(999), "legendary");
+	assert.equal(feedTier(101), "surge");
+	assert.equal(feedTier(999), "surge");
 	assert.equal(feedTier(Number.NaN), "feast"); // NaN -> default 30
 	assert.ok(FEED_FOODS.length >= 8);
+});
+
+test("should render a surge line and FULL POWER++ past 100", async () => {
+	const { feedPetLine, feedComboLine, parseFeedFood } = await import("../extensions/content.ts");
+	const line = feedPetLine(100, 120, parseFeedFood("berry")!);
+	assert.ok(line.includes("FULL POWER++!"));
+	assert.ok(!line.includes("FULL POWER!"));
+	assert.ok(
+		feedComboLine([parseFeedFood("maximumtomato")!, parseFeedFood("Oran Berry")!], 120).includes("FULL POWER++!"),
+	);
+	assert.ok(
+		feedComboLine([parseFeedFood("maximumtomato")!, parseFeedFood("Oran Berry")!], 100).includes("FULL POWER!"),
+	);
 });
 
 test("should render a pet bubble line with food emoji and a full-power flourish at 100", async () => {
@@ -344,7 +358,7 @@ test("should shout MAXIMUM TOMATO MAXIMUM via feedPetResult and /pet feed for tw
 	);
 	assert.ok(state.message.includes("🍅🍅"));
 	assert.ok(state.message.includes("MAXIMUM TOMATO MAXIMUM (Kirby)"));
-	assert.ok(state.message.includes("FULL POWER!"));
+	assert.ok(state.message.includes("FULL POWER++!"));
 	// Notify path: second /pet feed maximumtomato within the window.
 	state.energy = 0;
 	state.lastFeed = undefined;

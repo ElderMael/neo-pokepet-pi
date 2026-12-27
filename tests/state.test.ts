@@ -65,6 +65,15 @@ test("should share one energy decay rate for live and saved decay", async () => 
 	assert.equal(decayedEnergy(1, 60_000), 0);
 });
 
+test("should drain surge at 4x before base energy", async () => {
+	const { decayedEnergy, SURGE_DECAY_PER_MS, ENERGY_DECAY_PER_MS } = await import("../extensions/state.ts");
+	assert.equal(SURGE_DECAY_PER_MS, ENERGY_DECAY_PER_MS * 4);
+	// 450 ms: surge loses 0.08, base loses 0.02 (surge-first, not 0.02 total).
+	assert.ok(Math.abs(decayedEnergy(200, 450) - 199.9) < 1e-9);
+	// Surge is gone in 100 / (4 * 0.02/450) ms; base then decays at 1x.
+	assert.ok(Math.abs(decayedEnergy(150, 450 * 1250) - (100 - 450 * 1250 * ENERGY_DECAY_PER_MS)) < 1e-9);
+});
+
 test("should memoise a successful mkdir in logEvent, keeping rotation on the size check", () => {
 	// given: logEvent source
 	const src = readFileSync(join(repoRoot, "extensions/state.ts"), "utf8");

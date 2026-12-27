@@ -8,6 +8,13 @@
   the meter and the feed fanfare. Single feeds still
   max at 100.
 
+## Unreleased - Surge decay, Electron bar & tier
+
+- Surge decays 4× faster (surge-first) in live tick and
+  saved-state decay; the Electron window shows a gold
+  surge segment past 100; `feedTier` gains `surge` (>100)
+  with `FULL POWER++!` in feed and combo lines.
+
 ## Unreleased - `running` messages and typecheck gate (#6)
 
 - Added a `running` array to `MESSAGES` so every `Mood` has

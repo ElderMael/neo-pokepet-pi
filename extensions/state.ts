@@ -21,7 +21,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { ENERGY_MAX } from "./config.ts";
+import { ENERGY_BASE, ENERGY_MAX } from "./config.ts";
 import type { FeedFood, Intent } from "./content.ts";
 import type { Mon, Mood } from "./mons.ts";
 import { isValidSlug } from "./petdex.ts";
@@ -65,9 +65,16 @@ export const DEFAULT_CAP_WEEK = 50_000_000;
 /** Single energy-decay rate: 0.02 energy per 450 ms, shared by live tick decay
  * and saved-state decay so both paths agree. */
 export const ENERGY_DECAY_PER_MS = 0.02 / 450;
+/** Surge (past `ENERGY_BASE`) decays 4× faster, draining first. */
+export const SURGE_DECAY_PER_MS = ENERGY_DECAY_PER_MS * 4;
 
+/** Decay `energy` over `elapsedMs`: surge drains at 4×, base at 1×. */
 export function decayedEnergy(energy: number, elapsedMs: number): number {
-	return Math.max(0, Math.min(ENERGY_MAX, energy - Math.max(0, elapsedMs) * ENERGY_DECAY_PER_MS));
+	const elapsed = Math.max(0, elapsedMs);
+	const surge = Math.max(0, energy - ENERGY_BASE);
+	const remainingSurge = Math.max(0, surge - elapsed * SURGE_DECAY_PER_MS);
+	const base = Math.max(0, Math.min(ENERGY_BASE, energy));
+	return Math.max(0, Math.min(ENERGY_MAX, remainingSurge + Math.max(0, base - elapsed * ENERGY_DECAY_PER_MS)));
 }
 
 export const state: PokeState = {

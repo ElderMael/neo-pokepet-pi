@@ -188,17 +188,19 @@ export const FEED_FOODS: readonly FeedFood[] = [
 	},
 ];
 
-export type FeedTier = "none" | "nibble" | "snack" | "feast" | "banquet" | "legendary";
+export type FeedTier = "none" | "nibble" | "snack" | "feast" | "banquet" | "legendary" | "surge";
 
-/** Tier by clamped amount: 0 none, 1–9 nibble, 10–29 snack, 30–59 feast, 60–99 banquet, 100 legendary. */
+/** Tier by amount clamped to `ENERGY_MAX`: 0 none, 1–9 nibble, 10–29 snack,
+ * 30–59 feast, 60–99 banquet, 100 legendary, >100 surge. */
 export function feedTier(amount: number): FeedTier {
-	const clamped = clampFeedAmount(amount);
+	const clamped = Number.isFinite(amount) ? clampEnergy(amount) : 30;
 	if (clamped <= 0) return "none";
 	if (clamped < 10) return "nibble";
 	if (clamped < 30) return "snack";
 	if (clamped < 60) return "feast";
 	if (clamped < 100) return "banquet";
-	return "legendary";
+	if (clamped === 100) return "legendary";
+	return "surge";
 }
 
 const FEED_LINES: Record<FeedTier, string[]> = {
@@ -231,6 +233,11 @@ const FEED_LINES: Record<FeedTier, string[]> = {
 		"{emoji} *NOM NOM NOM* — a legendary feast! ✨✨✨",
 		"{emoji} *nom nom nom nom nom* — the {food} is gone! ✨✨✨",
 		"{emoji} *royal feast* — {food} at full power! ✨✨✨",
+	],
+	surge: [
+		"{emoji} *SURGE!* — past full power! ⚡⚡✨✨✨",
+		"{emoji} *NOM NOM NOM* — overcharged! ⚡⚡✨✨✨",
+		"{emoji} *golden surge* — {food} pushed it past 100! ⚡⚡✨✨✨",
 	],
 };
 
@@ -306,11 +313,14 @@ export function pickFeedFood(): FeedFood {
 	return FEED_FOODS[Math.floor(Math.random() * FEED_FOODS.length)] ?? FEED_FOODS[0]!;
 }
 
-/** Pet bubble line for a feed: food-specific lines win, else tier pool; full-power flourish at 100. */
+/** Pet bubble line for a feed: food-specific lines win, else tier pool;
+ * surge energy (>100) uses the surge pool and `FULL POWER++!`. */
 export function feedPetLine(amount: number, energy: number, food: FeedFood = pickFeedFood()): string {
-	const pool = food.lines?.length ? food.lines : FEED_LINES[feedTier(amount)];
+	const surged = clampEnergy(energy) > ENERGY_BASE;
+	const pool = food.lines?.length ? food.lines : FEED_LINES[surged ? "surge" : feedTier(amount)];
 	const template = pool[Math.floor(Math.random() * pool.length)] ?? pool[0]!;
 	const line = template.replaceAll("{emoji}", food.emoji).replaceAll("{food}", food.name);
+	if (surged) return `${line} ⚡⚡ FULL POWER++!`;
 	return clampEnergy(energy) >= ENERGY_BASE ? `${line} ⚡ FULL POWER!` : line;
 }
 
@@ -370,13 +380,15 @@ export function isMaximumTomatoPair(foods: readonly FeedFood[]): boolean {
  */
 export function feedComboLine(foods: readonly FeedFood[], energy?: number): string {
 	const emojis = foods.map((food) => food.emoji).join("");
-	if (isMaximumTomatoPair(foods)) {
-		const line = `${emojis} MAXIMUM TOMATO MAXIMUM (Kirby) \u2728\u2728\u2728`;
-		return energy !== undefined && clampEnergy(energy) >= ENERGY_BASE ? `${line} \u26A1 FULL POWER!` : line;
-	}
+	const flourish = (line: string): string =>
+		energy !== undefined && clampEnergy(energy) > ENERGY_BASE
+			? `${line} \u26A1\u26A1 FULL POWER++!`
+			: energy !== undefined && clampEnergy(energy) >= ENERGY_BASE
+				? `${line} \u26A1 FULL POWER!`
+				: line;
+	if (isMaximumTomatoPair(foods)) return flourish(`${emojis} MAXIMUM TOMATO MAXIMUM (Kirby) \u2728\u2728\u2728`);
 	const names = foods.map((food) => food.name).join(" + ");
-	const line = `${emojis} double snack! ${names}`;
-	return energy !== undefined && clampEnergy(energy) >= ENERGY_BASE ? `${line} \u26A1 FULL POWER!` : line;
+	return flourish(`${emojis} double snack! ${names}`);
 }
 
 /**

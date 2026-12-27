@@ -336,3 +336,13 @@ test("should sandbox, guard navigation and validate SSE in the Electron shell", 
 	assert.match(renderer, /\/action\/feed/);
 	assert.match(renderer, /close-window/);
 });
+
+test("should render an energy bar with a golden surge segment past 100", () => {
+	const html = readFileSync(join(repoRoot, "extensions/electron/index.html"), "utf8");
+	const renderer = readFileSync(join(repoRoot, "extensions/electron/renderer.js"), "utf8");
+	assert.match(html, /id="energy-bar"/);
+	assert.match(html, /id="energy-surge"/);
+	assert.match(renderer, /function updateEnergyBar/);
+	assert.match(renderer, /energy - 100/);
+	assert.match(renderer, /updateEnergyBar\(state\.energy\)/);
+});

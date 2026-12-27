@@ -122,7 +122,12 @@ keys are ignored and invalid values fall back per-field.
 Energy past the full 100 bar is **surge**: a combo (e.g.
 Maximum Tomato plus another food) can push energy to 200,
 shown as golden cells appended past the full bar in the
-meter and the feed fanfare. Single feeds still max at 100.
+meter and the feed fanfare, and as a golden segment in
+the Electron window's energy bar. Single feeds still
+max at 100. Surge decays 4× faster than base energy
+(surge-first), so it drains before the full bar does.
+Past 100 the feed tier is `surge` and the bubble shouts
+`FULL POWER++!` instead of `FULL POWER!`.
 
 Zoom keeps the `small`/`large` preset and multiplies it:
 `zoom` in `neopokepetpi.json` (default `1.0`, step `0.1`,

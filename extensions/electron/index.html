@@ -181,6 +181,31 @@
       border-bottom-color: rgba(239, 68, 68, 0.4);
     }
 
+    /* Energy bar: base fill (heart) + golden surge segment past 100. */
+    #energy-bar {
+      position: absolute;
+      bottom: 2px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 120px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      -webkit-app-region: no-drag;
+    }
+    #energy-track {
+      flex: 1;
+      height: 6px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+      display: flex;
+    }
+    #energy-base, #energy-surge { height: 100%; transition: width 0.3s ease; }
+    #energy-base { background: var(--accent-heart); }
+    #energy-surge { background: var(--accent-gold); }
+    #energy-label { font-size: 9px; color: var(--fg-dim); min-width: 22px; text-align: right; }
+
     @keyframes bubble-bob {
       0%, 100% {
         transform: translateX(-50%) translateY(0) scale(1);
@@ -203,6 +228,11 @@
       <div class="bubble-arrow"></div>
     </div>
     <canvas id="pet-canvas" width="64" height="64"></canvas>
+  </div>
+
+  <div id="energy-bar" title="Energy (gold = surge past 100)">
+    <div id="energy-track"><div id="energy-base"></div><div id="energy-surge"></div></div>
+    <span id="energy-label">♥ 85</span>
   </div>
 
   <!-- Main Renderer Logic -->
