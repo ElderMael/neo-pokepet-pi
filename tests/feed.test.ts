@@ -102,6 +102,78 @@ test("should feed 30 for NaN and only write when the amount changes", async () =
 	assert.equal(statSync(configFile).mtime.getTime(), when.getTime());
 });
 
+test("should tier feed fanfare by amount and clamp out-of-range amounts", async () => {
+	const { feedTier, FEED_FOODS } = await import("../extensions/content.ts");
+	assert.equal(feedTier(0), "none");
+	assert.equal(feedTier(5), "nibble");
+	assert.equal(feedTier(10), "snack");
+	assert.equal(feedTier(30), "feast");
+	assert.equal(feedTier(60), "banquet");
+	assert.equal(feedTier(100), "legendary");
+	assert.equal(feedTier(999), "legendary");
+	assert.equal(feedTier(Number.NaN), "feast"); // NaN -> default 30
+	assert.ok(FEED_FOODS.length >= 8);
+});
+
+test("should render a pet bubble line with food emoji and a full-power flourish at 100", async () => {
+	const { feedPetLine, FEED_FOODS } = await import("../extensions/content.ts");
+	const food = FEED_FOODS[0]!;
+	const line = feedPetLine(100, 100, food);
+	assert.match(line, /LEGENDARY|MAXIMUM FANFARE|royal feast/);
+	assert.ok(line.includes(food.emoji));
+	assert.ok(line.includes(food.name));
+	assert.ok(line.includes("FULL POWER!"));
+	const nibble = feedPetLine(5, 40, food);
+	assert.ok(!nibble.includes("FULL POWER!"));
+	assert.ok(nibble.includes(food.emoji));
+});
+
+test("should render a multi-line fanfare notify with amount, before->after and bar", async () => {
+	const { feedNotify } = await import("../extensions/content.ts");
+	const out = feedNotify("Pika", { amount: 30, before: 10, energy: 40 }, "🍇 *nom nom* thank you!");
+	assert.ok(out.includes("🎉 FEEDING FANFARE 🎉"));
+	assert.ok(out.includes("Pika"));
+	assert.ok(out.includes("(+30 energy)"));
+	assert.ok(out.includes("Energy 10 → 40"));
+	assert.ok(out.includes('💬 "🍇 *nom nom* thank you!"'));
+	assert.equal((out.match(/▰/g) ?? []).length, 4);
+	assert.equal((out.match(/▱/g) ?? []).length, 6);
+	const fallback = feedNotify("  ", { amount: 0, before: 0, energy: 0 });
+	assert.ok(fallback.includes("Your pet"));
+	assert.ok(fallback.includes("(+0 energy)"));
+});
+
+test("should report amount, before and energy from feedPetResult and fanfare the bubble", async () => {
+	rmSync(configFile, { force: true });
+	const { pc, state } = await loadFeed();
+	state.energy = 10;
+	const result = pc.feedPetResult(30);
+	assert.deepEqual(
+		{ amount: result.amount, before: result.before, energy: result.energy },
+		{ amount: 30, before: 10, energy: 40 },
+	);
+	assert.equal(result.food.emoji.length > 0, true);
+	assert.equal(state.mood, "happy");
+	assert.ok(state.message.includes(result.food.emoji));
+	assert.ok(state.message.includes(result.food.name));
+});
+
+test("should fanfare /pet feed with emoji, amount and energy bar", async () => {
+	rmSync(configFile, { force: true });
+	const { state } = await loadFeed();
+	state.energy = 0;
+	const { handlePetCommand } = await import("../extensions/commands.ts");
+	const notified: string[] = [];
+	const ctx = { ui: { notify: (msg: string) => notified.push(msg) } } as never;
+	await handlePetCommand("feed 30", ctx);
+	const out = notified[0]!;
+	assert.ok(out.includes("🎉 FEEDING FANFARE 🎉"));
+	assert.ok(out.includes("(+30 energy)"));
+	assert.ok(out.includes("Energy 0 → 30"));
+	assert.ok(out.split("\n").length >= 4);
+	assert.ok(state.message.includes("🍇") || /[🍓🍎🍒🍊🥜🍪🍰🧁🍩🍬🍫🎉✨]/u.test(state.message));
+});
+
 test("should feed and persist 100 via /pet feed 100", async () => {
 	// given energy 0 and no config file
 	rmSync(configFile, { force: true });

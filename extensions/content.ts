@@ -6,7 +6,7 @@
  * needs to change.
  */
 
-import { MAX_MESSAGES_PER_BUCKET, type PetMessagePack } from "./config.ts";
+import { clampFeedAmount, MAX_MESSAGES_PER_BUCKET, type PetMessagePack } from "./config.ts";
 import type { Mood } from "./mons.ts";
 
 export const MESSAGES: Record<Mood, string[]> = {
@@ -35,6 +35,132 @@ export const MESSAGES: Record<Mood, string[]> = {
 		"powering through for you",
 	],
 };
+
+/**
+ * Feeding fanfare: the food, the pet's bubble line and the `/pet feed`
+ * notify are all derived from the amount fed and the resulting energy,
+ * so every feed feels like an event — never the same plain line twice
+ * in a row from the same tier (pools are picked at random).
+ */
+export interface FeedFood {
+	emoji: string;
+	name: string;
+}
+
+export const FEED_FOODS: readonly FeedFood[] = [
+	{ emoji: "🍇", name: "berry" },
+	{ emoji: "🍓", name: "Oran Berry" },
+	{ emoji: "🍎", name: "Sitrus Berry" },
+	{ emoji: "🍒", name: "Pecha Berry" },
+	{ emoji: "🍊", name: "Lum Berry" },
+	{ emoji: "🥜", name: "protein snack" },
+	{ emoji: "🍪", name: "cookie" },
+	{ emoji: "🍰", name: "cake slice" },
+	{ emoji: "🧁", name: "cupcake" },
+	{ emoji: "🍩", name: "donut" },
+	{ emoji: "🍬", name: "candy" },
+	{ emoji: "🍫", name: "chocolate bar" },
+];
+
+export type FeedTier = "none" | "nibble" | "snack" | "feast" | "banquet" | "legendary";
+
+/** Tier by clamped amount: 0 none, 1–9 nibble, 10–29 snack, 30–59 feast, 60–99 banquet, 100 legendary. */
+export function feedTier(amount: number): FeedTier {
+	const clamped = clampFeedAmount(amount);
+	if (clamped <= 0) return "none";
+	if (clamped < 10) return "nibble";
+	if (clamped < 30) return "snack";
+	if (clamped < 60) return "feast";
+	if (clamped < 100) return "banquet";
+	return "legendary";
+}
+
+const FEED_LINES: Record<FeedTier, string[]> = {
+	none: [
+		"{emoji} *sniffs the air* ...that's it? More {food}, please!",
+		"{emoji} *looks up, hopeful* ...no {food}? okay...",
+		"{emoji} *tummy still rumbles* — a {food} would do wonders",
+	],
+	nibble: [
+		"{emoji} *tiny nom* thanks! Just a nibble of {food}... ✨",
+		"{emoji} mmm... {food} crumbs! *happy wiggle*",
+		"{emoji} *crunch crunch* a {food} teaser! Save me the rest?",
+	],
+	snack: [
+		"{emoji} *nom nom* thank you! A {food} hit the spot! ✨",
+		"{emoji} *happy chomp* {food} time! Energy's looking better~",
+		"{emoji} *munch munch* yummiest {food} ever! 💛",
+	],
+	feast: [
+		"🎉 {emoji} FEAST TIME! *nom nom nom* {food} devoured! ✨",
+		"{emoji} *nom nom nom* a whole {food} feast! Thank you!! 🎊",
+		"✨ {emoji} *crunch crunch crunch* — {food} feast mode: ON! ✨",
+	],
+	banquet: [
+		"🎉🎉 {emoji} BANQUET! *nom nom nom nom* {food} extravaganza! 🎊",
+		"✨✨ {emoji} *glorious munching* — the {food} banquet is REAL! ✨✨",
+		"🎊 {emoji} *devours the {food}* ...and asks for seconds! 🎊",
+	],
+	legendary: [
+		"🏆 {emoji} LEGENDARY FEED! *NOM NOM NOM* — a {food} fit for a champion! ✨✨✨",
+		"🎆 {emoji} MAXIMUM FANFARE! *nom nom nom nom nom* the {food} is gone! 🎆",
+		"👑 {emoji} *royal feast* — {food} at full power! Energy: UNSTOPPABLE! 👑",
+	],
+};
+
+/** Random food, falling back to the first entry on an empty pool. */
+export function pickFeedFood(): FeedFood {
+	return FEED_FOODS[Math.floor(Math.random() * FEED_FOODS.length)] ?? FEED_FOODS[0]!;
+}
+
+/** Pet bubble line for a feed: tier pool + food, plus a full-power flourish at 100. */
+export function feedPetLine(amount: number, energy: number, food: FeedFood = pickFeedFood()): string {
+	const pool = FEED_LINES[feedTier(amount)];
+	const template = pool[Math.floor(Math.random() * pool.length)] ?? pool[0]!;
+	const line = template.replaceAll("{emoji}", food.emoji).replaceAll("{food}", food.name);
+	return clampFeedAmount(energy) >= 100 ? `${line} ⚡ FULL POWER!` : line;
+}
+
+/** Energy face: 🥺 starving … 🔥 maxed out. */
+export function feedEnergyEmoji(energy: number): string {
+	const clamped = clampFeedAmount(energy);
+	if (clamped < 20) return "🥺";
+	if (clamped < 50) return "🙂";
+	if (clamped < 80) return "😋";
+	if (clamped < 100) return "🤩";
+	return "🔥";
+}
+
+/** 10-cell energy bar: ▰ filled, ▱ empty. */
+export function feedEnergyBar(energy: number): string {
+	const filled = Math.round(clampFeedAmount(energy) / 10);
+	return "▰".repeat(filled) + "▱".repeat(10 - filled);
+}
+
+export interface FeedResultLike {
+	amount: number;
+	before: number;
+	energy: number;
+}
+
+/**
+ * Multi-line `/pet feed` fanfare notify. Pass the pet's bubble line
+ * (from `feedPetResult`) to keep the food consistent with it.
+ */
+export function feedNotify(name: string, result: FeedResultLike, petLine?: string): string {
+	const amount = clampFeedAmount(result.amount);
+	const before = Math.round(clampFeedAmount(result.before));
+	const energy = Math.round(clampFeedAmount(result.energy));
+	const display = name.trim() || "Your pet";
+	const food = pickFeedFood();
+	const bubble = petLine?.trim() ? petLine : feedPetLine(amount, energy, food);
+	return [
+		"🎉 FEEDING FANFARE 🎉",
+		`${food.emoji} ${display} just devoured ${/^[aeiou]/i.test(food.name) ? "an" : "a"} ${food.name}! (+${amount} energy)`,
+		`${feedEnergyEmoji(energy)} Energy ${before} → ${energy} ${feedEnergyBar(energy)}`,
+		`💬 "${bubble}"`,
+	].join("\n");
+}
 
 /** Non-empty pack lines win; empty arrays fall through to generic. */
 const nonEmpty = (lines: string[] | undefined): lines is string[] => !!lines && lines.length > 0;

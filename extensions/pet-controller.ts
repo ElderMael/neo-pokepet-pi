@@ -8,11 +8,15 @@ import { isAwake } from "./awake.ts";
 import { isReducedMotion } from "./colors.ts";
 import { clampFeedAmount, loadConfig, type PetMessagePack, parseFeedAmount, setFeedAmount } from "./config.ts";
 import {
+	type FeedFood,
+	type FeedResultLike,
+	feedPetLine,
 	type Intent,
 	intentFail,
 	intentOk,
 	intentRun,
 	moodLines,
+	pickFeedFood,
 	timeBucket,
 	timeLines,
 	workingMessage,
@@ -78,7 +82,13 @@ export function idlePool(pack: PetMessagePack | undefined = messagePack()): stri
 	const base = [...moodLines("idle", pack), ...timeLines(timeBucket(), pack)];
 	if (state.style === "ascii") base.push(...asciiMon().quirks);
 	else if (runtime.activeImagePet?.metadata.description) base.push(runtime.activeImagePet.metadata.description);
-	if (state.energy < 20) base.push("*tummy rumbles* a berry? (/pet feed)", "running low... feed me?");
+	if (state.energy < 20)
+		base.push(
+			"🍇 *tummy rumbles* a berry? (/pet feed)",
+			"🍓 running low... feed me? (/pet feed)",
+			"⚡ energy's dipping — snack time? (/pet feed)",
+			"🥺 *pats empty tummy* ... (/pet feed)",
+		);
 	return base;
 }
 
@@ -251,7 +261,16 @@ export { parseFeedAmount };
  * an explicit amount is clamped to 0-100, fed, and persisted as the
  * new default.
  */
-export function feedPet(amount?: number): number {
+export interface FeedResult extends FeedResultLike {
+	food: FeedFood;
+}
+
+/**
+ * Feed and report the whole story: resolved amount, energy before and
+ * after, and the food picked — so callers can render fanfare that
+ * matches the pet's bubble line exactly.
+ */
+export function feedPetResult(amount?: number): FeedResult {
 	let resolved: number;
 	if (amount === undefined) {
 		resolved = loadConfig().feed.amount;
@@ -266,10 +285,16 @@ export function feedPet(amount?: number): number {
 			}
 		}
 	}
+	const before = Math.round(state.energy);
+	const food = pickFeedFood();
 	addEnergy(resolved);
 	state.mood = "happy";
-	state.message = "*nom nom* thank you!";
+	state.message = feedPetLine(resolved, state.energy, food);
 	state.lastActivity = Date.now();
 	saveState();
-	return state.energy;
+	return { amount: resolved, before, energy: state.energy, food };
+}
+
+export function feedPet(amount?: number): number {
+	return feedPetResult(amount).energy;
 }

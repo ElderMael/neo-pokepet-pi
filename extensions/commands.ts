@@ -8,7 +8,7 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 import { awakeInfo, awakePid, isAwake, startAwake, stopAwake } from "./awake.ts";
 import { MAX_ZOOM, MIN_ZOOM, parseFeedAmount, parseZoom, setZoom } from "./config.ts";
-import { MESSAGES } from "./content.ts";
+import { feedNotify, MESSAGES } from "./content.ts";
 import { DIALOG_PRESETS, parseDialogPreset, setDialog } from "./dialog.ts";
 import {
 	getElectronAvailability,
@@ -22,7 +22,7 @@ import {
 	activateImagePet,
 	choosePet,
 	ensureImageReady,
-	feedPet,
+	feedPetResult,
 	formatGalleryPet,
 	getSystemProcesses,
 	isValidKillPid,
@@ -241,8 +241,8 @@ export const PET_COMMANDS: PetCommandDef[] = [
 		handler: async (ctx, value) => {
 			const amount = parseFeedAmount(value);
 			if (value && amount === null) return ctx.ui.notify("Usage: /pet feed [n]", "error");
-			feedPet(amount ?? undefined);
-			return ctx.ui.notify(`Fed ${displayName()} a berry (energy ${Math.round(state.energy)})`, "info");
+			const result = feedPetResult(amount ?? undefined);
+			return ctx.ui.notify(feedNotify(displayName(), result, state.message), "info");
 		},
 	},
 	{
