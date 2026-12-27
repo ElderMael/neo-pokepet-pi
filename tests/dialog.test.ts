@@ -113,6 +113,9 @@ test("should render every placement x position combo via render()", async () => 
 		for (const position of ["above", "below", "left", "right"] as const) {
 			const config = loadConfig(configFile);
 			config.dialog = { placement, position };
+			// L5: `auto` hides windows with no polled/last-good data, so
+			// force the meter on to test placement, not limit visibility.
+			config.bars.enabled = true;
 			saveConfig(config, configFile);
 			runtime.lastRendered = "";
 			captured.length = 0;

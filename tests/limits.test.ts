@@ -8,6 +8,8 @@ import {
 	FETCH_TIMEOUT_MS,
 	getLastGood,
 	getLimits,
+	getResolvedLimits,
+	resolveWindowPct,
 	parseAnthropic,
 	parseCodex,
 	POLL_INTERVAL_MS,
@@ -228,5 +230,104 @@ describe("L2 limits polling", () => {
 		// when: it is inspected
 		// then: it is short relative to the poll interval
 		assert.ok(FETCH_TIMEOUT_MS > 0 && FETCH_TIMEOUT_MS < POLL_INTERVAL_MS);
+	});
+});
+
+describe("L5 resolveWindowPct fallback", () => {
+	test("should prefer fresh polled over last-good and heuristic", () => {
+		// given: fresh polled 42, last-good 88, heuristic 33, enabled true
+		// when: resolving h5
+		const pct = resolveWindowPct("h5", {
+			enabled: true,
+			polled: { h5: { pct: 42, fetchedAt: 1 } },
+			lastGood: { h5: { pct: 88, fetchedAt: 1 } },
+			heuristic: () => 33,
+		});
+		// then: the fresh polled % wins
+		assert.equal(pct, 42);
+	});
+
+	test("should use last-good when polled is stale", async () => {
+		// given: a successful poll at t0, then a clock past the TTL
+		resetLimits();
+		const now = 1_000_000;
+		await pollLimits({ provider: "anthropic" }, registry(), deps(() => now, fakeFetch(anthropicFixture)));
+		// when: resolving after the poll interval with no fresh data
+		const pct = resolveWindowPct("h5", { enabled: "auto", now: now + POLL_INTERVAL_MS + 1 });
+		// then: last-good (any age) supplies the old %
+		assert.equal(pct, 42);
+		assert.equal(resolveWindowPct("week", { enabled: "auto", now: now + POLL_INTERVAL_MS + 1 }), 7);
+	});
+
+	test("should keep last-good after a failed poll", async () => {
+		// given: a successful poll, then a 401 poll past the interval
+		resetLimits();
+		let now = 1_000_000;
+		await pollLimits({ provider: "anthropic" }, registry(), deps(() => now, fakeFetch(anthropicFixture)));
+		now += POLL_INTERVAL_MS + 1;
+		await pollLimits({ provider: "anthropic" }, registry(), deps(() => now, fakeFetch(anthropicFixture, [], 401)));
+		// when: resolving in auto
+		const pct = resolveWindowPct("h5", { enabled: "auto", now });
+		// then: the old % survives the failure
+		assert.equal(pct, 42);
+		assert.deepEqual(getResolvedLimits(now), {
+			h5: { pct: 42, fetchedAt: 1_000_000 },
+			week: { pct: 7, fetchedAt: 1_000_000 },
+		});
+	});
+
+	test("should be absent in auto when failure precedes any success", async () => {
+		// given: only a failed poll (401), no last-good
+		resetLimits();
+		await pollLimits(
+			{ provider: "anthropic" },
+			registry(),
+			deps(() => 1_000_000, fakeFetch(anthropicFixture, [], 401)),
+		);
+		// when: resolving in auto
+		const pct = resolveWindowPct("h5", { enabled: "auto", now: 1_000_000 });
+		// then: absent, not 0 and not heuristic
+		assert.equal(pct, undefined);
+	});
+
+	test("should use the heuristic only when enabled is true", () => {
+		// given: no polled and no last-good data, heuristic 33
+		const heuristic = () => 33;
+		// when: resolving under each mode
+		const forced = resolveWindowPct("h5", { enabled: true, polled: {}, lastGood: {}, heuristic });
+		const auto = resolveWindowPct("h5", { enabled: "auto", polled: {}, lastGood: {}, heuristic });
+		const off = resolveWindowPct("h5", { enabled: false, polled: {}, lastGood: {}, heuristic });
+		// then: only `true` falls through to the heuristic
+		assert.equal(forced, 33);
+		assert.equal(auto, undefined);
+		assert.equal(off, undefined);
+	});
+
+	test("should prefer last-good over the heuristic", () => {
+		// given: last-good 42 and heuristic 33, enabled true
+		// when: resolving h5
+		const pct = resolveWindowPct("h5", {
+			enabled: true,
+			polled: {},
+			lastGood: { h5: { pct: 42, fetchedAt: 1 } },
+			heuristic: () => 33,
+		});
+		// then: last-good wins
+		assert.equal(pct, 42);
+	});
+
+	test("should reset last-good when polling starts", async () => {
+		// given: a successful poll leaving last-good data
+		resetLimits();
+		await pollLimits({ provider: "anthropic" }, registry(), deps(() => 1_000_000, fakeFetch(anthropicFixture)));
+		assert.deepEqual(getLastGood().h5, { pct: 42, fetchedAt: 1_000_000 });
+		// when: polling starts (session_start)
+		startLimitsPolling(registry(), () => ({ provider: "anthropic" }), {
+			fetchImpl: fakeFetch(anthropicFixture, [], 401),
+			pollIntervalMs: 60_000,
+		});
+		// then: last-good is cleared before the first poll lands
+		assert.deepEqual(getLastGood(), {});
+		stopLimitsPolling();
 	});
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { resolveConfig } from "../extensions/config.ts";
-import { getLimits, pollLimits, resetLimits } from "../extensions/limits.ts";
+import { getLimits, getResolvedLimits, POLL_INTERVAL_MS, pollLimits, resetLimits } from "../extensions/limits.ts";
 import { hasLimits, statusMeterLines, windowVisibility } from "../extensions/render.ts";
 import { state } from "../extensions/state.ts";
 
@@ -16,6 +16,16 @@ async function pollAnthropic(payload: unknown): Promise<void> {
 		{ provider: "anthropic" },
 		{ getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "test-token" }) },
 		{ now: () => now, fetchImpl: fakeFetch(payload), force: true },
+	);
+}
+
+async function pollStaleAnthropic(payload: unknown): Promise<void> {
+	// Poll with `now` in the past so getLimits() is stale but last-good remains.
+	resetLimits();
+	await pollLimits(
+		{ provider: "anthropic" },
+		{ getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "test-token" }) },
+		{ now: () => Date.now() - POLL_INTERVAL_MS - 1, fetchImpl: fakeFetch(payload), force: true },
 	);
 }
 
@@ -127,13 +137,13 @@ describe("SPIKE bars.enabled auto-detection", () => {
 		assert.doesNotMatch(lines, /5h/);
 	});
 
-	test("should keep the hasLimits heuristic in auto when no polled data exists", () => {
-		// given: no polled data at all
+	test("should hide both windows in auto when no polled or last-good data exists", () => {
+		// given: no polled or last-good data at all (L5: auto has no heuristic)
 		// when: deciding visibility in auto with and without limits
 		const withLimits = windowVisibility("auto", true, {});
 		const withoutLimits = windowVisibility("auto", false, {});
-		// then: both windows follow hasLimits, as before L4
-		assert.deepEqual(withLimits, { h5: true, week: true });
+		// then: both windows hide, energy only
+		assert.deepEqual(withLimits, { h5: false, week: false });
 		assert.deepEqual(withoutLimits, { h5: false, week: false });
 	});
 
@@ -180,6 +190,80 @@ describe("SPIKE bars.enabled auto-detection", () => {
 		);
 		// then: replace-by-id still wins over per-window hiding
 		assert.match(rows.join("\n"), /WEEK/);
+	});
+
+	test("should keep the old % in the meter after a failed poll", async () => {
+		// given: a successful 42%/7% poll, then a 401 poll past the interval
+		await pollAnthropic({ five_hour: { utilization: 42 }, seven_day: { utilization: 7 } });
+		await pollLimits(
+			{ provider: "anthropic" },
+			{ getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "test-token" }) },
+			{
+				now: () => Date.now() + POLL_INTERVAL_MS + 1,
+				fetchImpl: (async () => new Response("{}", { status: 401 })) as typeof fetch,
+				force: true,
+			},
+		);
+		// when: rendering with both windows shown
+		const lines = statusMeterLines(undefined, undefined, [], undefined, { h5: true, week: true }).join("\n");
+		// then: last-good % hold, not local 0%
+		assert.match(lines, /5h.*42%/);
+		assert.match(lines, /wk.*7%/);
+	});
+
+	test("should use stale last-good % in the meter when polled data is stale", async () => {
+		// given: a poll fetched just past the TTL, so getLimits() is empty
+		await pollStaleAnthropic({ five_hour: { utilization: 42 }, seven_day: { utilization: 7 } });
+		assert.deepEqual(getLimits(), {});
+		// when: rendering with both windows shown
+		const lines = statusMeterLines(undefined, undefined, [], undefined, { h5: true, week: true }).join("\n");
+		// then: last-good % are used
+		assert.match(lines, /5h.*42%/);
+		assert.match(lines, /wk.*7%/);
+	});
+
+	test("should hide in auto but heal with the heuristic when true, after failure before any success", async () => {
+		// given: a failed poll and no last-good
+		resetLimits();
+		await pollLimits(
+			{ provider: "anthropic" },
+			{ getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "test-token" }) },
+			{
+				now: () => Date.now(),
+				fetchImpl: (async () => new Response("{}", { status: 401 })) as typeof fetch,
+				force: true,
+			},
+		);
+		// when: deciding visibility in auto, then rendering forced true
+		const autoVisibility = windowVisibility("auto", true, getResolvedLimits());
+		const autoLines = statusMeterLines(undefined, undefined, [], undefined, autoVisibility).join("\n");
+		const forcedLines = statusMeterLines(undefined, undefined, [], undefined, { h5: true, week: true }).join("\n");
+		// then: auto hides both (energy only); true shows local heuristic %
+		assert.deepEqual(autoVisibility, { h5: false, week: false });
+		assert.match(autoLines, /♥/);
+		assert.doesNotMatch(autoLines, /5h|wk/);
+		assert.match(forcedLines, /5h.*\d+%/);
+		assert.match(forcedLines, /wk.*\d+%/);
+	});
+
+	test("should not warn on a failed poll", async () => {
+		// given: a successful poll, then a failed poll
+		await pollAnthropic({ five_hour: { utilization: 42 }, seven_day: { utilization: 7 } });
+		await pollLimits(
+			{ provider: "anthropic" },
+			{ getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "test-token" }) },
+			{
+				now: () => Date.now() + POLL_INTERVAL_MS + 1,
+				fetchImpl: (async () => new Response("{}", { status: 500 })) as typeof fetch,
+				force: true,
+			},
+		);
+		// when: rendering with a warn spy
+		const warnings: string[] = [];
+		const lines = statusMeterLines(undefined, undefined, [], (m) => warnings.push(m), { h5: true, week: true }).join("\n");
+		// then: no warning and last-good % hold
+		assert.deepEqual(warnings, []);
+		assert.match(lines, /5h.*42%/);
 	});
 
 	afterEach(() => resetLimits());

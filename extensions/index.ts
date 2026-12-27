@@ -20,6 +20,7 @@ import {
 	SUBAGENT_LINES,
 } from "./content.ts";
 import { setElectronHooks, startElectronManager, stopElectronManager } from "./electron-manager.ts";
+import { pollLimits, resetLimits, startLimitsPolling, stopLimitsPolling } from "./limits.ts";
 import { MON } from "./mons.ts";
 import {
 	addEnergy,
@@ -34,7 +35,6 @@ import {
 	tick,
 	tickIntervalMs,
 } from "./pet-controller.ts";
-import { pollLimits, startLimitsPolling, stopLimitsPolling } from "./limits.ts";
 import { render } from "./render.ts";
 import { setRenderHook } from "./render-hook.ts";
 import { asciiMon, BALL, pick, runtime } from "./runtime.ts";
@@ -48,6 +48,8 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 	pi.on("session_start", async (_event, ctx) => {
 		runtime.ctxRef = ctx;
 		if (!ctx.hasUI) return;
+		// L5: last-good is in-memory only and resets on session_start.
+		resetLimits();
 		startLimitsPolling(ctx.modelRegistry, () => runtime.ctxRef?.model);
 
 		applySavedState(loadSaved(), (key) => Boolean(MON[key]));
@@ -261,7 +263,8 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 	pi.on("agent_end", async () => setMood("happy", { message: "all wrapped up! ✦" }));
 	pi.on("model_select", async () => {
 		setMood("happy", { message: "feeling a new power! (model swap) ✦" });
-		if (runtime.ctxRef?.modelRegistry) void pollLimits(runtime.ctxRef.model, runtime.ctxRef.modelRegistry, { force: true });
+		if (runtime.ctxRef?.modelRegistry)
+			void pollLimits(runtime.ctxRef.model, runtime.ctxRef.modelRegistry, { force: true });
 	});
 	pi.on("thinking_level_select", async () => {
 		setWorkingLine("thinking");

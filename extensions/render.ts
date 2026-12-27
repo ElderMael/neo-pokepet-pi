@@ -8,7 +8,7 @@ import { type BarsConfig, clampZoom, loadConfig, usesLargeArt } from "./config.t
 import { BARS_PER_ROW, type CustomBarConfig, customBarValue, resolveCustomBars } from "./custom-bars.ts";
 import { orderPetLines } from "./dialog.ts";
 import { broadcastState, launchElectron, shouldUseAsciiFallback, stopElectron } from "./electron-manager.ts";
-import { getLimits, type PolledLimits } from "./limits.ts";
+import { getResolvedLimits, type LimitWindow, type PolledLimits, resolveWindowPct } from "./limits.ts";
 import { buildFrame, MOOD_COLOR } from "./mons.ts";
 import { getNativePetdexFrame } from "./petdex-native-renderer.ts";
 import { getRenderedPetFrame } from "./petdex-renderer.ts";
@@ -140,10 +140,11 @@ export interface WindowVisibility {
 	week: boolean;
 }
 
-/** Per-window visibility (L4). `false` hides both, `true` shows both.
- *  In `auto`, when polled data exists for the provider, each window is
- *  shown only when that window has polled data; with no polled data at
- *  all, both follow the `hasLimit` heuristic. Energy always shows. */
+/** Per-window visibility (L4/L5). `false` hides both, `true` shows both
+ *  (heuristic % via `resolveWindowPct`). In `auto`, `polled` is the
+ *  resolved fresh+last-good view: a window shows only when it has
+ *  data; with no data at all both hide (no heuristic in `auto`).
+ *  Energy always shows. */
 export function windowVisibility(
 	enabled: "auto" | boolean | undefined,
 	hasLimit: boolean,
@@ -152,7 +153,7 @@ export function windowVisibility(
 	if (enabled === false) return { h5: false, week: false };
 	if (enabled === true) return { h5: true, week: true };
 	if (hasLimit && (polled.h5 || polled.week)) return { h5: !!polled.h5, week: !!polled.week };
-	return { h5: hasLimit, week: hasLimit };
+	return { h5: false, week: false };
 }
 
 export function statusMeterLines(
@@ -164,8 +165,9 @@ export function statusMeterLines(
 ): string[] {
 	const { bars: resolved, warnings } = resolveCustomBars(customBars);
 	for (const warning of warnings) warn?.(warning);
-	// Fresh polled % wins per window; absent windows fall back to local below.
-	const polled = getLimits();
+	// Resolved (fresh polled over last-good) % wins per window; see
+	// `resolveWindowPct` for the last-good → heuristic fallback order.
+	const polled = getResolvedLimits();
 	const byId = new Map(resolved.map((barDef) => [barDef.id, barDef]));
 	const segments: string[] = [];
 	for (const id of ["energy", "h5", "week"] as const) {
@@ -187,14 +189,15 @@ export function statusMeterLines(
 				),
 			);
 		else {
-			const polledPct = polled[id]?.pct;
-			let pct: number;
-			if (polledPct !== undefined) {
-				pct = Math.max(0, Math.min(100, polledPct));
-			} else {
-				const usage = getUsageWindows();
-				pct = usagePct(usage[id].tokens, id === "h5" ? state.cap5h : state.capWeek);
-			}
+			// L5: polled → last-good → heuristic (only when this window is
+			// shown, i.e. `enabled: true` semantics; an omitted `showLimits`
+			// keeps the legacy local fallback).
+			const pct = resolveWindowPct(id, {
+				enabled: showLimits?.[id] ?? true,
+				heuristic: (window: LimitWindow) =>
+					usagePct(getUsageWindows()[window].tokens, window === "h5" ? state.cap5h : state.capWeek),
+			});
+			if (pct === undefined) continue;
 			segments.push(
 				usageSegment(
 					id === "h5" ? "5h" : "wk",
@@ -266,7 +269,7 @@ export function render(): void {
 			runtime.ctxRef.model,
 			runtime.ctxRef.model ? runtime.ctxRef.modelRegistry.isUsingOAuth(runtime.ctxRef.model) : false,
 		),
-		getLimits(),
+		getResolvedLimits(),
 	);
 	const dialog = config.dialog;
 	const zoom = clampZoom(config.zoom);
@@ -417,7 +420,7 @@ export function render(): void {
 		process.env.NO_COLOR,
 		usage.h5.tokens,
 		usage.week.tokens,
-		JSON.stringify(getLimits()),
+		JSON.stringify(getResolvedLimits()),
 		maxColumns,
 	].join("\n");
 	if (cheapSignature === lastCheapSignature) return;

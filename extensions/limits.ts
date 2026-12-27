@@ -62,7 +62,8 @@ let pollSource: { registry: LimitsRegistry; getModel: () => unknown } | null = n
 let pollDeps: PollingDeps = {};
 
 export function providerForModel(model: { provider?: unknown } | undefined | null): LimitProvider | undefined {
-	if (model?.provider === "anthropic" || model?.provider === "openai-codex") return model.provider === "anthropic" ? "anthropic" : "codex";
+	if (model?.provider === "anthropic" || model?.provider === "openai-codex")
+		return model.provider === "anthropic" ? "anthropic" : "codex";
 	return undefined;
 }
 
@@ -140,6 +141,38 @@ export function getLimits(now = Date.now()): PolledLimits {
 /** Last successfully fetched windows, regardless of age. Never fetches. */
 export function getLastGood(): PolledLimits {
 	return snapshot(lastGood);
+}
+
+/** Fresh polled windows over last-good (any age), fresh winning per window. */
+export function getResolvedLimits(now = Date.now()): PolledLimits {
+	return { ...getLastGood(), ...getLimits(now) };
+}
+
+export interface ResolveWindowOptions {
+	/** `true` allows the heuristic fallback; `auto`/`false`/omitted do not. */
+	enabled?: "auto" | boolean;
+	now?: number;
+	/** Fresh polled data; defaults to `getLimits(now)`. */
+	polled?: PolledLimits;
+	/** Last-good data; defaults to `getLastGood()`. */
+	lastGood?: PolledLimits;
+	/** Local heuristic % for this window; only consulted when `enabled` is `true`. */
+	heuristic?: (window: LimitWindow) => number | undefined;
+}
+
+/**
+ * Resolve one window's % (L5): fresh polled → last-good (any age,
+ * in-memory only) → heuristic, the last only when `enabled: true`.
+ * In `auto` with no polled/last-good data the result is `undefined`
+ * (absent → hide, per L4). Never fetches, never notifies.
+ */
+export function resolveWindowPct(window: LimitWindow, opts: ResolveWindowOptions = {}): number | undefined {
+	const pct =
+		clampPct((opts.polled ?? getLimits(opts.now))[window]?.pct) ??
+		clampPct((opts.lastGood ?? getLastGood())[window]?.pct);
+	if (pct !== undefined) return pct;
+	if (opts.enabled === true && opts.heuristic) return clampPct(opts.heuristic(window));
+	return undefined;
 }
 
 /** Clear cache, last-good, in-flight and (if running) the poll timer. */
@@ -238,15 +271,17 @@ export function pollLimits(
 }
 
 /** Poll the current model (e.g. on model_select), bypassing the TTL. */
-export function pollCurrentModel(registry: LimitsRegistry, getModel: () => unknown, deps: PollDeps = {}): Promise<PolledLimits> {
+export function pollCurrentModel(
+	registry: LimitsRegistry,
+	getModel: () => unknown,
+	deps: PollDeps = {},
+): Promise<PolledLimits> {
 	return pollLimits(getModel() as { provider?: unknown }, registry, { ...deps, force: true });
 }
 
-export function startLimitsPolling(
-	registry: LimitsRegistry,
-	getModel: () => unknown,
-	deps: PollingDeps = {},
-): void {
+export function startLimitsPolling(registry: LimitsRegistry, getModel: () => unknown, deps: PollingDeps = {}): void {
+	// Last-good is per-session: reset on session_start (its only caller).
+	lastGood = {};
 	stopLimitsPolling();
 	pollSource = { registry, getModel };
 	pollDeps = deps;
