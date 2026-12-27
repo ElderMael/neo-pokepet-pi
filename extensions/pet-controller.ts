@@ -140,7 +140,12 @@ export function tick(): void {
 	runtime.lastEnergyTick = now;
 	if (!state.visible) return;
 	state.frameIdx++;
+	if (state.energy >= 20) state.hungryNotified = false;
 	addEnergy(-elapsed * ENERGY_DECAY_PER_MS);
+	if (state.energy < 10 && !state.hungryNotified && runtime.ctxRef) {
+		state.hungryNotified = true;
+		runtime.ctxRef?.ui.notify("🍇 hungry! feed me? (/pet feed)", "info");
+	}
 
 	const since = now - state.lastActivity;
 	const busy = state.mood === "talking" || state.mood === "thinking" || state.mood === "working";
@@ -290,6 +295,7 @@ export function feedPetResult(amount?: number, food?: FeedFood): FeedResult {
 	const before = Math.round(state.energy);
 	const picked = food ?? pickFeedFood();
 	addEnergy(resolved);
+	state.hungryNotified = false;
 	state.mood = "happy";
 	state.message = feedPetLine(resolved, state.energy, picked);
 	state.lastActivity = Date.now();

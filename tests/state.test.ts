@@ -107,6 +107,90 @@ test("should skip mkdir after a successful logEvent, even if the dir is removed"
 	mkdirSync(agentDir, { recursive: true }); // restore for later tests
 });
 
+async function loadHungry() {
+	const pc = await import("../extensions/pet-controller.ts");
+	const { state } = await import("../extensions/state.ts");
+	const { runtime } = await import("../extensions/runtime.ts");
+	return { pc, state, runtime };
+}
+
+function setupHungry(
+	runtime: { ctxRef: unknown; lastEnergyTick: number },
+	state: {
+		energy: number;
+		hungryNotified: boolean;
+		visible: boolean;
+		mood: string;
+		lastActivity: number;
+		frameIdx: number;
+	},
+	notified: { msg: string; level: string }[],
+	energy: number,
+) {
+	runtime.ctxRef = { ui: { notify: (msg: string, level: string) => notified.push({ msg, level }) } } as never;
+	state.energy = energy;
+	state.hungryNotified = false;
+	state.visible = true;
+	state.mood = "idle";
+	state.frameIdx = 1;
+	state.lastActivity = Date.now();
+	runtime.lastEnergyTick = Date.now();
+}
+
+test("should notify exactly once across many ticks below 10 energy", async () => {
+	const { pc, state, runtime } = await loadHungry();
+	const notified: { msg: string; level: string }[] = [];
+	setupHungry(runtime, state, notified, 9);
+	for (let i = 0; i < 5; i++) {
+		runtime.lastEnergyTick = Date.now();
+		pc.tick();
+	}
+	assert.equal(notified.length, 1);
+	assert.match(notified[0]!.msg, /hungry/);
+	assert.equal(state.hungryNotified, true);
+});
+
+test("should re-arm the hungry notify after recovery to >= 20", async () => {
+	const { pc, state, runtime } = await loadHungry();
+	const notified: { msg: string; level: string }[] = [];
+	setupHungry(runtime, state, notified, 9);
+	pc.tick();
+	assert.equal(notified.length, 1);
+	state.energy = 20;
+	runtime.lastEnergyTick = Date.now();
+	pc.tick();
+	assert.equal(state.hungryNotified, false);
+	state.energy = 9;
+	runtime.lastEnergyTick = Date.now();
+	pc.tick();
+	assert.equal(notified.length, 2);
+});
+
+test("should not notify when fed first and should clear the latch on feed", async () => {
+	const { pc, state, runtime } = await loadHungry();
+	const notified: { msg: string; level: string }[] = [];
+	setupHungry(runtime, state, notified, 9);
+	state.hungryNotified = true;
+	pc.feedPetResult(30);
+	assert.equal(state.hungryNotified, false);
+	assert.equal(state.energy, 39);
+	runtime.lastEnergyTick = Date.now();
+	pc.tick();
+	assert.equal(notified.length, 0);
+});
+
+test("should not throw or latch when ctxRef is unset below 10 energy", async () => {
+	const { pc, state, runtime } = await loadHungry();
+	const notified: { msg: string; level: string }[] = [];
+	setupHungry(runtime, state, notified, 9);
+	runtime.ctxRef = undefined;
+	pc.tick();
+	assert.equal(state.hungryNotified, false);
+	setupHungry(runtime, state, notified, 9);
+	pc.tick();
+	assert.equal(notified.length, 1);
+});
+
 test("should parse event lines per-line, skipping corrupt lines", async () => {
 	// given a mix of valid and corrupt event lines
 	const mod = await import("../extensions/state.ts");

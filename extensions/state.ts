@@ -49,6 +49,8 @@ export interface PokeState {
 	editTimes: number[];
 	/** True while a tool is executing, so the pet doesn't go idle mid-run. */
 	toolActive: boolean;
+	/** Latched once the hungry (< 10 energy) notify fires; re-armed at >= 20 or on feed. */
+	hungryNotified: boolean;
 	/** User-configurable token caps for the rolling 5h / weekly usage bars. */
 	cap5h: number;
 	capWeek: number;
@@ -82,6 +84,7 @@ export const state: PokeState = {
 	failStreak: 0,
 	editTimes: [],
 	toolActive: false,
+	hungryNotified: false,
 	cap5h: DEFAULT_CAP_5H,
 	capWeek: DEFAULT_CAP_WEEK,
 };
