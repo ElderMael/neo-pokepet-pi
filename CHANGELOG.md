@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.39 - CHANGELOG order
+
+- Sorted every `## X.Y.Z` section descending by semver (entry text
+  unchanged) and added a guard test in `tests/changelog.test.ts`.
+
 ## 0.2.38 - CI actions Node 24
 
 - Bumped `actions/checkout` and `actions/setup-node` to `@v5`
