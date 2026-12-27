@@ -4,8 +4,8 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { isolatedHomeDir, isolateHome } from "./helpers/home.ts";
 import { saveState, state } from "../extensions/state.ts";
+import { isolatedHomeDir, isolateHome } from "./helpers/home.ts";
 
 test("should isolate HOME before static extension import-time captures", () => {
 	// given home.ts imported first, so state.ts captured the isolated HOME
