@@ -26,11 +26,14 @@ describe("CHANGELOG.md", () => {
 		}
 	});
 
-	test("Unreleased sections precede all released sections", () => {
-		const firstSemver = changelog.search(/^## \d+\.\d+\.\d+ /m);
-		assert.ok(firstSemver >= 0);
+	test("Unreleased sections precede all released sections but the top one", () => {
+		const semverIdx = [...changelog.matchAll(/^## \d+\.\d+\.\d+ /gm)].map((m) => m.index);
+		assert.ok(semverIdx.length > 1);
 		for (const m of changelog.matchAll(/^## Unreleased /gm)) {
-			assert.ok(m.index < firstSemver, `Unreleased at ${m.index} after first release`);
+			assert.ok(
+				m.index > semverIdx[0] && m.index < semverIdx[1],
+				`Unreleased at ${m.index} not between top two releases`,
+			);
 		}
 	});
 
