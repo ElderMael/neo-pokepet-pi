@@ -9,13 +9,6 @@
   duplicate 0.2.43 release-bump pair was deduplicated
   at 0.2.44; this bump supersedes it.
 
-## 0.2.46 - CHANGELOG order (Unreleased on top)
-
-- Moved the `## Unreleased` sections above all released
-  `## X.Y.Z` sections (entry text unchanged) and extended
-  the guard test in `tests/changelog.test.ts` to assert
-  their position.
-
 ## Unreleased - `running` messages and typecheck gate (#6)
 
 - Added a `running` array to `MESSAGES` so every `Mood` has
@@ -58,6 +51,13 @@
   write the PID file with `O_EXCL`/0600, re-verify companions
   with `isPokepetCompanion()` before killing, and
   `basename()`-check native-cache filenames.
+
+## 0.2.46 - CHANGELOG order (Unreleased on top)
+
+- Moved the `## Unreleased` sections above all released
+  `## X.Y.Z` sections (entry text unchanged) and extended
+  the guard test in `tests/changelog.test.ts` to assert
+  their position.
 
 ## 0.2.45 - CI actions Node 24 (re-verified)
 
