@@ -328,6 +328,42 @@ test("should use the generic combo for Maximum Tomato plus another food", async 
 	assert.ok(notify.includes("Maximum Tomato + Oran Berry"));
 });
 
+test("should shout MAXIMUM TOMATO MAXIMUM via feedPetResult and /pet feed for two Maximum Tomatoes", async () => {
+	rmSync(configFile, { force: true });
+	const { pc, state } = await loadFeed();
+	const { parseFeedFood } = await import("../extensions/content.ts");
+	state.energy = 0;
+	state.lastFeed = undefined;
+	const first = pc.feedPetResult(undefined, parseFeedFood("maximumtomato")!);
+	assert.equal(first.combo, false);
+	const second = pc.feedPetResult(undefined, parseFeedFood("maximumtomato")!);
+	assert.equal(second.combo, true);
+	assert.equal(second.amount, 200);
+	assert.equal(second.before, 0);
+	assert.equal(second.energy, 100);
+	assert.deepEqual(
+		second.foods.map((f) => f.name),
+		["Maximum Tomato", "Maximum Tomato"],
+	);
+	assert.ok(state.message.includes("🍅🍅"));
+	assert.ok(state.message.includes("MAXIMUM TOMATO MAXIMUM (Kirby)"));
+	assert.ok(state.message.includes("FULL POWER!"));
+	// Notify path: second /pet feed maximumtomato within the window.
+	state.energy = 0;
+	state.lastFeed = undefined;
+	const { handlePetCommand } = await import("../extensions/commands.ts");
+	const notified: string[] = [];
+	const ctx = { ui: { notify: (msg: string) => notified.push(msg) } } as never;
+	await handlePetCommand("feed maximumtomato", ctx);
+	await handlePetCommand("feed maximumtomato", ctx);
+	const out = notified[1]!;
+	assert.ok(out.includes("MAXIMUM TOMATO MAXIMUM (Kirby)"));
+	assert.ok(out.includes("🍅🍅"));
+	assert.ok(out.includes("(+200 energy)"));
+	assert.ok(out.includes("0 → 100"));
+	assert.equal(out.split("\n").length, 1);
+});
+
 test("should stack two feeds within 3s into one combo with summed energy", async () => {
 	const { pc, state } = await loadFeed();
 	const { parseFeedFood } = await import("../extensions/content.ts");

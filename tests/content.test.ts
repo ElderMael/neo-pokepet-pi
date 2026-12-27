@@ -34,6 +34,20 @@ test("should shout MAXIMUM TOMATO MAXIMUM for two Maximum Tomatoes", async () =>
 	assert.ok(notify.includes("🔥 0 → 100"));
 });
 
+test("should shout only for exactly two Maximum Tomatoes, not three", async () => {
+	const { feedComboLine, feedComboNotify, parseFeedFood } = await import("../extensions/content.ts");
+	const tomato = parseFeedFood("maximumtomato")!;
+	const three = [tomato, { ...tomato }, { ...tomato }];
+	const line = feedComboLine(three, 100);
+	assert.ok(!line.includes("MAXIMUM TOMATO MAXIMUM"));
+	assert.ok(line.includes("double snack!"));
+	const notify = feedComboNotify("Pika", { amount: 100, before: 0, energy: 100 }, three);
+	assert.ok(!notify.includes("MAXIMUM TOMATO MAXIMUM"));
+	assert.ok(notify.includes("Maximum Tomato + Maximum Tomato + Maximum Tomato"));
+	// Two tomatos without full energy get no FULL POWER! suffix.
+	assert.ok(!feedComboLine([tomato, { ...tomato }], 50).includes("FULL POWER!"));
+});
+
 test("should use the generic combo for Maximum Tomato plus another food", async () => {
 	const { feedComboLine, feedComboNotify, parseFeedFood } = await import("../extensions/content.ts");
 	const tomato = parseFeedFood("maximumtomato")!;

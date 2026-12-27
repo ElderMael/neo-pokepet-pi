@@ -350,7 +350,8 @@ export function isMaximumTomato(food: FeedFood): boolean {
 /**
  * Bubble line for a two-feed combo. Exactly two Maximum Tomatoes
  * shout `MAXIMUM TOMATO MAXIMUM (Kirby)`; any other pair uses the
- * generic double-snack template listing both foods' emojis.
+ * generic double-snack template listing both foods' emojis
+ * and names.
  */
 export function feedComboLine(foods: readonly FeedFood[], energy?: number): string {
 	const emojis = foods.map((food) => food.emoji).join("");
