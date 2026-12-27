@@ -3,15 +3,24 @@
  *
  * Fetches the undocumented Anthropic `oauth/usage` and Codex
  * `wham/usage` endpoints via `ModelRegistry.getApiKeyAndHeaders`
- * (see docs/plans/limit-polling-research.md). Synchronous readers
+ * (see docs/spikes/limit-polling-endpoints.md). Synchronous readers
  * (`getLimits`/`getLastGood`) never fetch; only `pollLimits` and
  * the polling lifecycle do.
+ *
+ * Cache and last-good are keyed by provider and, within a provider,
+ * per window: a single-window success advances only that window's
+ * last-good, and a provider switch never shows the previous
+ * provider's windows. A generation counter invalidates in-flight
+ * fetches on `resetLimits`/`stopLimitsPolling`/`startLimitsPolling`
+ * so a stale fetch cannot resurrect cleared state.
  */
 
 import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
 
 export const POLL_INTERVAL_MS = 300_000;
 export const FETCH_TIMEOUT_MS = 5_000;
+/** Cap on a usage response body; larger bodies are discarded. */
+export const MAX_RESPONSE_BYTES = 64 * 1024;
 
 export const ANTHROPIC_USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 export const CODEX_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
@@ -51,11 +60,16 @@ export interface PollingDeps extends PollDeps {
 
 const FIVE_HOURS_SECONDS = 18_000;
 const WEEK_SECONDS = 604_800;
+const WINDOW_KEYS = ["h5", "week"] as const;
 
-let cache: PolledLimits = {};
-let lastGood: PolledLimits = {};
+const caches = new Map<LimitProvider, PolledLimits>();
+const lastGoods = new Map<LimitProvider, PolledLimits>();
 const lastFetchedAt = new Map<LimitProvider, number>();
 const inFlight = new Map<LimitProvider, Promise<PolledLimits>>();
+/** Provider whose windows readers expose; set when a poll starts. */
+let activeProvider: LimitProvider | undefined;
+/** Bumped on reset/start/stop; in-flight polls capture it and drop writes if superseded. */
+let generation = 0;
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let pollSource: { registry: LimitsRegistry; getModel: () => unknown } | null = null;
@@ -121,31 +135,37 @@ export function parseLimits(provider: LimitProvider, payload: unknown): ParsedLi
 
 function snapshot(source: PolledLimits): PolledLimits {
 	const out: PolledLimits = {};
-	for (const key of ["h5", "week"] as const) {
+	for (const key of WINDOW_KEYS) {
 		const value = source[key];
 		if (value) out[key] = { ...value };
 	}
 	return out;
 }
 
-/** Fresh (within TTL) polled windows only. Never fetches. */
-export function getLimits(now = Date.now()): PolledLimits {
+function providerSnapshot(provider: LimitProvider, gen: number): PolledLimits {
+	return gen === generation ? snapshot(caches.get(provider) ?? {}) : {};
+}
+
+/** Fresh (within TTL) windows for `provider` (default: the active one). Never fetches. */
+export function getLimits(now = Date.now(), provider: LimitProvider = activeProvider!): PolledLimits {
+	if (!provider) return {};
 	const out: PolledLimits = {};
-	for (const key of ["h5", "week"] as const) {
-		const value = cache[key];
+	for (const key of WINDOW_KEYS) {
+		const value = caches.get(provider)?.[key];
 		if (value && now - value.fetchedAt < POLL_INTERVAL_MS) out[key] = { ...value };
 	}
 	return out;
 }
 
-/** Last successfully fetched windows, regardless of age. Never fetches. */
-export function getLastGood(): PolledLimits {
-	return snapshot(lastGood);
+/** Last successfully fetched windows for `provider` (default: active), any age. Never fetches. */
+export function getLastGood(provider: LimitProvider = activeProvider!): PolledLimits {
+	if (!provider) return {};
+	return snapshot(lastGoods.get(provider) ?? {});
 }
 
 /** Fresh polled windows over last-good (any age), fresh winning per window. */
-export function getResolvedLimits(now = Date.now()): PolledLimits {
-	return { ...getLastGood(), ...getLimits(now) };
+export function getResolvedLimits(now = Date.now(), provider?: LimitProvider): PolledLimits {
+	return { ...getLastGood(provider), ...getLimits(now, provider) };
 }
 
 export interface ResolveWindowOptions {
@@ -178,19 +198,65 @@ export function resolveWindowPct(window: LimitWindow, opts: ResolveWindowOptions
 /** Clear cache, last-good, in-flight and (if running) the poll timer. */
 export function resetLimits(): void {
 	stopLimitsPolling();
-	cache = {};
-	lastGood = {};
+	caches.clear();
+	lastGoods.clear();
 	lastFetchedAt.clear();
 	inFlight.clear();
+	activeProvider = undefined;
 }
 
-function decodeJwtAccountId(token: string): string | undefined {
+function decodeJwtAccountId(token: string, now = Date.now()): string | undefined {
 	const part = token.split(".")[1];
 	if (!part) return undefined;
 	try {
 		const payload = JSON.parse(Buffer.from(part, "base64url").toString("utf8")) as Record<string, unknown>;
+		// Signature/iss/aud are not verified (no key available); only
+		// `exp`, when present, is honoured so an expired token is ignored.
+		if (typeof payload.exp === "number" && Number.isFinite(payload.exp) && payload.exp * 1000 <= now) return undefined;
 		const auth = record(payload["https://api.openai.com/auth"]);
 		return typeof auth?.chatgpt_account_id === "string" ? auth.chatgpt_account_id : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** Race a promise against FETCH_TIMEOUT_MS so a stuck auth lookup cannot hang a poll. */
+async function withTimeout<T>(promise: Promise<T>): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		return await Promise.race([
+			promise,
+			new Promise<never>((_resolve, reject) => {
+				timer = setTimeout(() => reject(new Error("auth timeout")), FETCH_TIMEOUT_MS);
+			}),
+		]);
+	} finally {
+		if (timer) clearTimeout(timer);
+	}
+}
+
+/** Read a response body capped at MAX_RESPONSE_BYTES; undefined if over the cap or invalid JSON. */
+async function readCappedJson(response: Response): Promise<unknown | undefined> {
+	try {
+		const reader = response.body?.getReader();
+		if (reader) {
+			const chunks: Uint8Array[] = [];
+			let total = 0;
+			for (;;) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				total += value?.byteLength ?? 0;
+				if (total > MAX_RESPONSE_BYTES) {
+					await reader.cancel().catch(() => undefined);
+					return undefined;
+				}
+				if (value) chunks.push(value);
+			}
+			return JSON.parse(new TextDecoder().decode(Buffer.concat(chunks)));
+		}
+		const text = await response.text();
+		if (text.length > MAX_RESPONSE_BYTES) return undefined;
+		return JSON.parse(text);
 	} catch {
 		return undefined;
 	}
@@ -201,18 +267,22 @@ async function fetchProvider(
 	model: unknown,
 	registry: LimitsRegistry,
 	deps: PollDeps,
+	gen: number,
 ): Promise<PolledLimits> {
-	const now = (deps.now ?? Date.now)();
-	const auth = await registry.getApiKeyAndHeaders(model as Parameters<LimitsRegistry["getApiKeyAndHeaders"]>[0]);
-	if (!auth.ok) return snapshot(cache);
+	const auth = await withTimeout(
+		registry.getApiKeyAndHeaders(model as Parameters<LimitsRegistry["getApiKeyAndHeaders"]>[0]),
+	);
+	if (gen !== generation) return {};
+	if (!auth.ok) return providerSnapshot(provider, gen);
 	const headers: Record<string, string> = { ...(auth.headers ?? {}) };
 	const apiKey = auth.apiKey ?? headers.Authorization?.replace(/^Bearer\s+/i, "");
-	if (!apiKey) return snapshot(cache);
-	if (!headers.Authorization) headers.Authorization = `Bearer ${apiKey}`;
+	if (!apiKey) return providerSnapshot(provider, gen);
+	// A fresh apiKey wins over any stale Authorization header.
+	headers.Authorization = `Bearer ${apiKey}`;
 	if (provider === "anthropic") {
 		headers["anthropic-version"] ??= "2023-06-01";
 	} else {
-		headers["chatgpt-account-id"] ??= decodeJwtAccountId(apiKey) ?? "";
+		headers["chatgpt-account-id"] ??= decodeJwtAccountId(apiKey, (deps.now ?? Date.now)()) ?? "";
 		headers["User-Agent"] ??= "codex-cli";
 	}
 	if (provider === "codex" && !headers["chatgpt-account-id"]) delete headers["chatgpt-account-id"];
@@ -220,21 +290,28 @@ async function fetchProvider(
 	const response = await (deps.fetchImpl ?? fetch)(url, {
 		method: "GET",
 		headers,
+		redirect: "error",
 		signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 	});
-	if (!response.ok) return snapshot(cache);
-	const parsed = parseLimits(provider, await response.json());
+	if (gen !== generation || !response.ok) return gen === generation ? providerSnapshot(provider, gen) : {};
+	const payload = await readCappedJson(response);
+	if (gen !== generation || payload === undefined) return gen === generation ? providerSnapshot(provider, gen) : {};
+	const parsed = parseLimits(provider, payload);
 	const fetchedAt = (deps.now ?? Date.now)();
-	for (const key of ["h5", "week"] as const) {
+	const cacheForProvider = caches.get(provider) ?? {};
+	const lastGoodForProvider = lastGoods.get(provider) ?? {};
+	for (const key of WINDOW_KEYS) {
 		const pct = parsed[key]?.pct;
 		if (pct === undefined) continue; // Absent windows never overwrite good data.
 		const entry: LimitWindowData = { pct, fetchedAt };
-		cache[key] = entry;
+		// Per-window last-good: a single-window success advances only that window.
+		cacheForProvider[key] = entry;
+		lastGoodForProvider[key] = { ...entry };
 	}
-	// lastGood advances only on a complete payload; cache updates per-window.
-	if (parsed.h5 && parsed.week) for (const key of ["h5", "week"] as const) lastGood[key] = { ...cache[key]! };
+	caches.set(provider, cacheForProvider);
+	lastGoods.set(provider, lastGoodForProvider);
 	lastFetchedAt.set(provider, fetchedAt);
-	return snapshot(cache);
+	return providerSnapshot(provider, gen);
 }
 
 /**
@@ -248,20 +325,25 @@ export function pollLimits(
 	deps: PollDeps = {},
 ): Promise<PolledLimits> {
 	const provider = providerForModel(model);
-	if (!provider || !registry) return Promise.resolve(snapshot(cache));
+	if (!provider || !registry) return Promise.resolve(activeProvider ? getLimits(Date.now(), activeProvider) : {});
+	// A poll start makes this provider active, so readers stop
+	// showing the previous provider's windows immediately.
+	activeProvider = provider;
 	const pending = inFlight.get(provider);
 	if (pending) return pending;
 	const now = (deps.now ?? Date.now)();
 	if (!deps.force) {
 		const last = lastFetchedAt.get(provider);
-		if (last !== undefined && now - last < POLL_INTERVAL_MS) return Promise.resolve(snapshot(cache));
+		if (last !== undefined && now - last < POLL_INTERVAL_MS)
+			return Promise.resolve(snapshot(caches.get(provider) ?? {}));
 	}
+	const gen = generation;
 	let promise: Promise<PolledLimits> | undefined;
 	promise = (async () => {
 		try {
-			return await fetchProvider(provider, model, registry, deps);
+			return await fetchProvider(provider, model, registry, deps, gen);
 		} catch {
-			return snapshot(cache);
+			return providerSnapshot(provider, gen);
 		} finally {
 			if (inFlight.get(provider) === promise) inFlight.delete(provider);
 		}
@@ -280,9 +362,8 @@ export function pollCurrentModel(
 }
 
 export function startLimitsPolling(registry: LimitsRegistry, getModel: () => unknown, deps: PollingDeps = {}): void {
-	// Last-good is per-session: reset on session_start (its only caller).
-	lastGood = {};
-	stopLimitsPolling();
+	// Last-good/cache are per-session: reset everything on start.
+	resetLimits();
 	pollSource = { registry, getModel };
 	pollDeps = deps;
 	void pollCurrentModel(registry, getModel, deps);
@@ -292,6 +373,8 @@ export function startLimitsPolling(registry: LimitsRegistry, getModel: () => unk
 }
 
 export function stopLimitsPolling(): void {
+	// Bump the generation so any in-flight fetch drops its writes.
+	generation++;
 	if (pollTimer) clearInterval(pollTimer);
 	pollTimer = null;
 	pollSource = null;
