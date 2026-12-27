@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.43 - Hungry nap until fed (wake fix)
+
+- A feed that leaves energy below 5 leaves the pet napping
+  (`sleep`); it wakes to `happy` only once a feed raises
+  energy to the nap threshold.
+
 ## 0.2.42 - Feed combos fix
 
 - `feedComboNotify` reports the applied combo amount
