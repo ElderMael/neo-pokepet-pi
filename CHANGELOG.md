@@ -38,6 +38,20 @@
 
 # Changelog
 
+## Unreleased - Polled limits (L6)
+
+- `bars.enabled` now documents polled,
+  per-window behaviour: `auto` shows a
+  window only when polled/last-good
+  data exists; `true` forces both
+  (polled → last-good → heuristic);
+  `false` hides both. Polling
+  defaults (5-minute interval, 5s
+  timeout, fallback, no notify) are
+  code constants, not config keys.
+  Schema + README updated; no key
+  added.
+
 ## 0.2.24 - SPIKE bars.enabled auto-detection
 
 - `bars.enabled`: `"auto"` (default) shows 5h/weekly

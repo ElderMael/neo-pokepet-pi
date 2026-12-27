@@ -79,7 +79,7 @@
         "enabled": {
           "anyOf": [{ "type": "boolean" }, { "const": "auto" }],
           "default": "auto",
-          "description": "5h/weekly bars: true, false, or \"auto\" (OAuth anthropic/openai-codex only). Energy always shows. SPIKE heuristic: pi exposes no real limit, so auto guesses from OAuth + provider."
+          "description": "5h/weekly bars (polled, per-window): \"auto\" (default) shows a window only when polled or last-good data exists for it; true forces both windows, falling back polled -> last-good -> local heuristic; false hides both. Energy always shows. Polling defaults are code constants, not config keys: 5-minute interval, 5s fetch timeout, last-good then heuristic fallback, no notify on poll success/failure."
         }
       }
     },

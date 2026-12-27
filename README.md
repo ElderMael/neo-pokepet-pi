@@ -280,7 +280,7 @@ captured from exactly this shape
 | `bars.thresholds` | `[{ "pct": 70 }, { "pct": 90 }]` | `pct` 0–100, max 20. Fallback colours when a colour is unresolvable: below lowest `84`, lowest band `214`, middle bands `226`, highest `203` (single threshold → `214`). |
 | `bars.colors` | `{ energy/h5/week: "accent" }` | Keyed by bar `id`, then by custom-bar `source`. Value: theme-var name, hex, `okhsl(...)`, `"256:214"`/`"214"`, or a 256 number (0–255). A config colour beats the theme; truecolor when `COLORTERM`/`TERM` advertises it (else 256), `NO_COLOR` disables colour. |
 | `bars.theme` | `"live"` | `"live"` = current pi theme (`getTheme`/`ui.theme`, cached by name+mtime); any other string is a theme name. |
-| `bars.enabled` | `"auto"` | `true`/`false`/`"auto"`. `"auto"` shows 5h/weekly only for OAuth `anthropic`/`openai-codex` models; energy always shows. Heuristic only: pi exposes no real limit. |
+| `bars.enabled` | `"auto"` | `true`/`false`/`"auto"`. `"auto"` shows a 5h/weekly window only when polled (or last-good) data exists for it; `true` forces both windows (polled → last-good → local heuristic); `false` hides both. Energy always shows. Polling defaults are code constants, not config keys — see Polling below. |
 | `messages.pets.<slug>` | `{}` (generic) | Slug = `asciiPetKey` (ASCII) or `imagePetSlug` (Petdex). Max 20 packs. |
 | `messages.pets.<slug>.mood` | generic `MESSAGES` | Keys: `hatch`, `idle`, `talking`, `thinking`, `working`, `happy`, `panic`, `sleep`, `guard`, `running`. Empty arrays fall through per mood. |
 | `messages.pets.<slug>.workingVoices` | generic voices | Working lines fall back to generic `WORKING_BASE` + the generic voice for the pet (`pikachu` fallback). |
@@ -302,6 +302,36 @@ per bucket; ids/labels ≤ 64 chars;
 dropped. Meter rows hold three bars;
 overflow wraps to a second row, never
 drops.
+
+### Polling
+
+The 5h/weekly bars poll real provider
+limits (no new config keys; defaults
+are code constants in
+`extensions/limits.ts`):
+
+- Endpoints: Anthropic
+  `GET https://api.anthropic.com/api/oauth/usage`
+  and Codex
+  `GET https://chatgpt.com/backend-api/wham/usage`,
+  returning used % for the 5h and
+  weekly windows.
+- Auth: pi OAuth via
+  `ModelRegistry.getApiKeyAndHeaders`
+  (no keys read from disk by the pet).
+- Polls on `session_start`, every
+  5 minutes, and immediately on
+  `model_select`; stops on
+  `session_shutdown`. Fetch timeout
+  5s; `render()` never fetches.
+- Fallback: polled → last-good (any
+  age, in-memory only, reset on
+  `session_start`) → local heuristic
+  vs `/pet limit` caps, the last
+  only when `bars.enabled: true`.
+  In `auto`, a window with no data
+  hides. No `notify` on poll
+  success or failure.
 
 | pi mood | Petdex row | Description |
 | --- | --- | --- |
