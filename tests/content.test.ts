@@ -48,6 +48,18 @@ test("should shout only for exactly two Maximum Tomatoes, not three", async () =
 	assert.ok(!feedComboLine([tomato, { ...tomato }], 50).includes("FULL POWER!"));
 });
 
+test("should stay generic when a Maximum Tomato pair has a wrong emoji", async () => {
+	const { feedComboLine, feedComboNotify, isMaximumTomatoPair, parseFeedFood } = await import("../extensions/content.ts");
+	const tomato = parseFeedFood("maximumtomato")!;
+	const impostor = { ...tomato, emoji: "🍎" };
+	assert.ok(!isMaximumTomatoPair([tomato, impostor]));
+	assert.ok(!feedComboLine([tomato, impostor], 100).includes("MAXIMUM TOMATO MAXIMUM"));
+	const notify = feedComboNotify("Pika", { amount: 200, before: 0, energy: 100 }, [tomato, impostor]);
+	assert.ok(!notify.includes("MAXIMUM TOMATO MAXIMUM"));
+	// No energy argument: the shout still fires for a true pair.
+	assert.ok(feedComboLine([tomato, { ...tomato }]).includes("MAXIMUM TOMATO MAXIMUM (Kirby)"));
+});
+
 test("should use the generic combo for Maximum Tomato plus another food", async () => {
 	const { feedComboLine, feedComboNotify, parseFeedFood } = await import("../extensions/content.ts");
 	const tomato = parseFeedFood("maximumtomato")!;

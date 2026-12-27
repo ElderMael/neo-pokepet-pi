@@ -347,6 +347,11 @@ export function isMaximumTomato(food: FeedFood): boolean {
 	return food.name === "Maximum Tomato" && food.emoji === "\uD83C\uDF45";
 }
 
+/** Exactly two Maximum Tomatoes — the only pair that shouts. */
+export function isMaximumTomatoPair(foods: readonly FeedFood[]): boolean {
+	return foods.length === 2 && foods.every(isMaximumTomato);
+}
+
 /**
  * Bubble line for a two-feed combo. Exactly two Maximum Tomatoes
  * shout `MAXIMUM TOMATO MAXIMUM (Kirby)`; any other pair uses the
@@ -355,7 +360,7 @@ export function isMaximumTomato(food: FeedFood): boolean {
  */
 export function feedComboLine(foods: readonly FeedFood[], energy?: number): string {
 	const emojis = foods.map((food) => food.emoji).join("");
-	if (foods.length === 2 && foods.every(isMaximumTomato)) {
+	if (isMaximumTomatoPair(foods)) {
 		const line = `${emojis} MAXIMUM TOMATO MAXIMUM (Kirby) \u2728\u2728\u2728`;
 		return energy !== undefined && clampFeedAmount(energy) >= 100 ? `${line} \u26A1 FULL POWER!` : line;
 	}
@@ -378,7 +383,7 @@ export function feedComboNotify(name: string, result: FeedResultLike, foods: rea
 	const energy = Math.round(clampFeedAmount(result.energy));
 	const display = name.trim() || "Your pet";
 	const emojis = foods.map((food) => food.emoji).join("");
-	if (foods.length === 2 && foods.every(isMaximumTomato)) {
+	if (isMaximumTomatoPair(foods)) {
 		return `${emojis} ${display} devoured MAXIMUM TOMATO MAXIMUM (Kirby)! (+${amount} energy) \u00B7 ${feedEnergyEmoji(energy)} ${before} \u2192 ${energy} ${feedEnergyBar(energy)} \u00B7 Kirby's legendary snack`;
 	}
 	const names = foods.map((food) => food.name).join(" + ");
