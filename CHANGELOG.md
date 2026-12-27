@@ -1,3 +1,9 @@
+## 0.2.34 - Maximum Tomato combo
+
+- Two Maximum Tomatoes in a feed combo shout `MAXIMUM TOMATO
+  MAXIMUM (Kirby)` in the bubble and notify; Maximum Tomato
+  with any other food uses the generic combo line.
+
 ## 0.2.32 - One-line feed messages
 
 - `/pet feed` fanfare is now a single tasteful, playful line
