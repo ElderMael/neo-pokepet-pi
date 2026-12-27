@@ -1,3 +1,5 @@
+# Changelog
+
 ## 0.2.38 - CI actions Node 24
 
 - Bumped `actions/checkout` and `actions/setup-node` to `@v5`
@@ -56,45 +58,15 @@
   too. `feedPetResult` reports amount/before/energy/food;
   `feedPet` keeps returning just the final energy.
 
-## 0.2.11 - Configurable feed amount (S1)
+## 0.2.28 - /pet argument autocompletion
 
-- Added `~/.pi/agent/neopokepetpi.json` config (loader, per-field
-  fallback, atomic writer; unknown keys ignored).
-- `/pet feed <n>` feeds `n` (clamped 0–100) and persists it;
-  bare `/pet feed` uses `feed.amount` (default 30). Non-numeric
-  values error without feeding or writing.
+- `/pet` now completes subcommands and aliases, plus
+  first-argument values (`style`, `size`, `dialog`,
+  `limit`, `zoom`, `awake`, `choose`, `uninstall`).
 
-## 0.2.10 - CI fix (deterministic `ps` test)
+## 0.2.27 - Release lint fixes
 
-- Made the `getSystemProcesses` perf test deterministic by stubbing `ps`
-  via `PATH` with canned output, so it passes on runners with no
-  matching `node` processes. Production code unchanged.
-
-## 0.2.9 - Performance review fixes (QA, security, architecture)
-
-- Fixed all QA, security and architecture review findings from
-  `cdf62ea..3f7534b` (#35-#49): content-hashed pet cache, contained
-  native frames, bounded chunked reads, quantised broadcast, TTL
-  manifest/sprite memos and lazy process scans.
-
-## 0.2.8 - Review fixes (QA, security, architecture)
-
-- Fixed QA, security and architecture review findings: content-keyed pet
-  cache, capped downloads, one command table and one `working` contract.
-
-## 0.2.7 - Slices S7-S14 (#7,#15-#20,#22,#24-#34)
-
-- S7: split `index.ts` god-file into `pet-controller.ts`, `render.ts`,
-  `commands.ts` and `terminal-sprite.ts` (wiring only, behaviour unchanged).
-- S8: shared `petdex-atlas.ts`, one sway/eye contract, bounded caches/log.
-- S9: keep validated `spritesheetPath`; fetch timeouts everywhere.
-- S10: pet/personality/companion caches, shared `feedPet()`, incremental
-  usage scan, capped `ps` collection.
-- S11-S14: handler tests, CLI `--help`/`--version`/`list`/`remove` and
-  derived `/pet help`, configurable Electron window + reduced-motion,
-  CI tests, refreshed README and contributor scaffolding.
-
-# Changelog
+- Lint clean; polled limits (L1-L7).
 
 ## 0.2.25 - Polled provider limits (L1-L7)
 
@@ -115,16 +87,6 @@
   only for OAuth anthropic/openai-codex models;
   `true`/`false` override. Energy always shows.
   Schema + README updated; issue #50.
-
-## 0.2.27 - Release lint fixes
-
-- Lint clean; polled limits (L1-L7).
-
-## 0.2.28 - /pet argument autocompletion
-
-- `/pet` now completes subcommands and aliases, plus
-  first-argument values (`style`, `size`, `dialog`,
-  `limit`, `zoom`, `awake`, `choose`, `uninstall`).
 
 ## 0.2.23 - Tracked config example + JSON Schema
 
@@ -310,6 +272,44 @@
   write the PID file with `O_EXCL`/0600, re-verify companions
   with `isPokepetCompanion()` before killing, and
   `basename()`-check native-cache filenames.
+
+## 0.2.11 - Configurable feed amount (S1)
+
+- Added `~/.pi/agent/neopokepetpi.json` config (loader, per-field
+  fallback, atomic writer; unknown keys ignored).
+- `/pet feed <n>` feeds `n` (clamped 0–100) and persists it;
+  bare `/pet feed` uses `feed.amount` (default 30). Non-numeric
+  values error without feeding or writing.
+
+## 0.2.10 - CI fix (deterministic `ps` test)
+
+- Made the `getSystemProcesses` perf test deterministic by stubbing `ps`
+  via `PATH` with canned output, so it passes on runners with no
+  matching `node` processes. Production code unchanged.
+
+## 0.2.9 - Performance review fixes (QA, security, architecture)
+
+- Fixed all QA, security and architecture review findings from
+  `cdf62ea..3f7534b` (#35-#49): content-hashed pet cache, contained
+  native frames, bounded chunked reads, quantised broadcast, TTL
+  manifest/sprite memos and lazy process scans.
+
+## 0.2.8 - Review fixes (QA, security, architecture)
+
+- Fixed QA, security and architecture review findings: content-keyed pet
+  cache, capped downloads, one command table and one `working` contract.
+
+## 0.2.7 - Slices S7-S14 (#7,#15-#20,#22,#24-#34)
+
+- S7: split `index.ts` god-file into `pet-controller.ts`, `render.ts`,
+  `commands.ts` and `terminal-sprite.ts` (wiring only, behaviour unchanged).
+- S8: shared `petdex-atlas.ts`, one sway/eye contract, bounded caches/log.
+- S9: keep validated `spritesheetPath`; fetch timeouts everywhere.
+- S10: pet/personality/companion caches, shared `feedPet()`, incremental
+  usage scan, capped `ps` collection.
+- S11-S14: handler tests, CLI `--help`/`--version`/`list`/`remove` and
+  derived `/pet help`, configurable Electron window + reduced-motion,
+  CI tests, refreshed README and contributor scaffolding.
 
 ## 0.2.3 - Stop replaying old development releases on startup
 
