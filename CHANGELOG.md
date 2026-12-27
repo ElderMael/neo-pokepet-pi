@@ -1,3 +1,9 @@
+## 0.2.35 - Hungry nudge: notify once
+
+- When energy falls below 10, `tick` fires exactly one
+  hungry notify, latched until energy recovers to >= 20
+  or a feed occurs. Idle hints below 20 are unchanged.
+
 ## 0.2.34 - Maximum Tomato combo
 
 - Two Maximum Tomatoes in a feed combo shout `MAXIMUM TOMATO
