@@ -1,3 +1,11 @@
+## 0.2.29 - Feeding fanfare
+
+- `/pet feed` now celebrates: tiered emoji bubble lines (nibble →
+  legendary) with a random food, plus a multi-line notify with
+  before → after energy and a ▰▱ bar. Hungry idle lines got emoji
+  too. `feedPetResult` reports amount/before/energy/food;
+  `feedPet` keeps returning just the final energy.
+
 ## 0.2.11 - Configurable feed amount (S1)
 
 - Added `~/.pi/agent/neopokepetpi.json` config (loader, per-field
