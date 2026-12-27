@@ -98,8 +98,9 @@ test("should use workingVoices from a pack, else WORKING_BASE plus generic voice
 			content.workingMessage("pikachu", "working", undefined, { workingVoices: ["custom voice"] }),
 		),
 	);
+	// 400 picks: pool is 8 lines, so 40 picks miss a given line ~0.5% of runs.
 	const generic = new Set(
-		Array.from({ length: 40 }, () =>
+		Array.from({ length: 400 }, () =>
 			content.workingMessage("unknown-mon", "working", undefined, { workingVoices: [] }),
 		),
 	);

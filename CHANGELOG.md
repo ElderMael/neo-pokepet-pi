@@ -1,12 +1,11 @@
 # Changelog
 
-## 0.2.48 - Test isolation (HOME race, guard)
+## 0.2.49 - Integration (S8)
 
-- Strengthened the `home-isolation` guard to cover the
-  static-import-first path: `tests/helpers/home.ts` is imported
-  before `extensions/state.ts`, asserting `saveState()` lands
-  under the isolated `HOME`. Verified 8 consecutive `npm test`
-  runs at 329/329, plus lint and typecheck.
+- Fixed the flaky `workingVoices` test (400 picks instead of
+  40, so an 8-line pool is sampled reliably) after CI Lint
+  failed on `ac22da9`; all slices on `main` with `npm test`,
+  `npm run lint` and `npm run typecheck` green.
 
 ## Unreleased - `running` messages and typecheck gate (#6)
 
@@ -50,6 +49,14 @@
   write the PID file with `O_EXCL`/0600, re-verify companions
   with `isPokepetCompanion()` before killing, and
   `basename()`-check native-cache filenames.
+
+## 0.2.48 - Test isolation (HOME race, guard)
+
+- Strengthened the `home-isolation` guard to cover the
+  static-import-first path: `tests/helpers/home.ts` is imported
+  before `extensions/state.ts`, asserting `saveState()` lands
+  under the isolated `HOME`. Verified 8 consecutive `npm test`
+  runs at 329/329, plus lint and typecheck.
 
 ## 0.2.47 - Integration (S8)
 
