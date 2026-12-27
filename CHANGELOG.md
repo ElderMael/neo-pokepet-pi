@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.43 - Feed combos fix (S1 attempt 2)
+
+- `feedComboNotify` reports the applied combo amount
+  (`result.amount`), so explicit-amount combos like `feed 30`
+  then `feed berry` show `(+45 energy)`; locked the 3000 ms
+  window edge with a test.
+
 ## 0.2.43 - Hungry nap until fed (wake fix)
 
 - A feed that leaves energy below 5 leaves the pet napping
