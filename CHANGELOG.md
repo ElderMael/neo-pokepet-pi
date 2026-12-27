@@ -1,3 +1,9 @@
+## 0.2.37 - Hungry nudge: nap until fed
+
+- At energy below 5, `tick` forces mood `sleep` and stays
+  asleep across ticks until a feed raises energy above
+  the threshold, waking the pet to `happy`.
+
 ## 0.2.36 - Feed combos
 
 - Two `/pet feed` calls within 3 s of the first stack into one
