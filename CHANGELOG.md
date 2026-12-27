@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.40 - Test isolation (HOME race)
+
+- Isolated `HOME` per test file via shared `tests/helpers/home.ts`,
+  so parallel `node --test` children no longer race on the real
+  `~/.pi/agent`.
+
 ## 0.2.39 - CHANGELOG order
 
 - Sorted every `## X.Y.Z` section descending by semver (entry text
