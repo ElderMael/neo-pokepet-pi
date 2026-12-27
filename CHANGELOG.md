@@ -8,13 +8,6 @@
 - Test `HOME` isolation, CI actions on Node 24, sorted
   CHANGELOG. Integration on `main`.
 
-## 0.2.54 - CI actions Node 24 (S6)
-
-- Re-verified `actions/checkout@v5` and `actions/setup-node@v5`
-  in `lint.yml` and `publish.yml` (bumped in `bccd1cf`):
-  both actions' `action.yml` declare `runs.using: node24`
-  (no workflow change needed).
-
 ## Unreleased - `running` messages and typecheck gate (#6)
 
 - Added a `running` array to `MESSAGES` so every `Mood` has
@@ -58,6 +51,14 @@
   with `isPokepetCompanion()` before killing, and
   `basename()`-check native-cache filenames.
 
+
+
+## 0.2.54 - CI actions Node 24 (S6)
+
+- Re-verified `actions/checkout@v5` and `actions/setup-node@v5`
+  in `lint.yml` and `publish.yml` (bumped in `bccd1cf`):
+  both actions' `action.yml` declare `runs.using: node24`
+  (no workflow change needed).
 
 ## 0.2.53 - Maximum Tomato combo (S2)
 
