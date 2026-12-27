@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.47 - Integration (S8)
+
+- All slices (feed combos, Maximum Tomato combo, hungry
+  nudge notify/nap, HOME test isolation, CI Node 24,
+  CHANGELOG order) merged on `main`: `npm test` 328/328,
+  `npm run lint` and `npm run typecheck` green. The
+  duplicate 0.2.43 release-bump pair was deduplicated
+  at 0.2.44; this bump supersedes it.
+
 ## 0.2.46 - CHANGELOG order (Unreleased on top)
 
 - Moved the `## Unreleased` sections above all released
