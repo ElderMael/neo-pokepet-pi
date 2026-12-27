@@ -1,3 +1,9 @@
+## 0.2.36 - Feed combos
+
+- Two `/pet feed` calls within 3 s of the first stack into one
+  combo line listing both foods; energy from both feeds applies,
+  and a feed outside the window or after a combo starts fresh.
+
 ## 0.2.35 - Hungry nudge: notify once
 
 - When energy falls below 10, `tick` fires exactly one
