@@ -1,14 +1,6 @@
 # Changelog
 
-## 0.2.56 - Surge energy
-
-- Energy past the full 100 bar is surge: combos (e.g.
-  Maximum Tomato plus another food) can reach 200, with
-  golden (256:220) cells appended past the full bar in
-  the meter and the feed fanfare. Single feeds still
-  max at 100.
-
-## Unreleased - Surge decay, Electron bar & tier
+## 0.2.57 - Surge decay, Electron bar & tier
 
 - Surge decays 4× faster (surge-first) in live tick and
   saved-state decay; the Electron window shows a gold
@@ -59,6 +51,14 @@
   `basename()`-check native-cache filenames.
 
 
+
+## 0.2.56 - Surge energy
+
+- Energy past the full 100 bar is surge: combos (e.g.
+  Maximum Tomato plus another food) can reach 200, with
+  golden (256:220) cells appended past the full bar in
+  the meter and the feed fanfare. Single feeds still
+  max at 100.
 
 ## 0.2.55 - Feed combos, hungry nudge & housekeeping (S1-S8)
 
