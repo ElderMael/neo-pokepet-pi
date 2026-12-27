@@ -100,6 +100,7 @@ test("should render every placement x position combo via render()", async () => 
 		// biome-ignore lint/style/useNamingConvention: ExtensionContext shape
 		hasUI: true,
 		model: { provider: "anthropic" },
+		// biome-ignore lint/style/useNamingConvention: ExtensionContext shape
 		modelRegistry: { isUsingOAuth: () => true },
 		ui: {
 			setWidget: (_key: string, factory: () => { render: (w: number) => string[] }, opts?: { placement?: string }) => {
