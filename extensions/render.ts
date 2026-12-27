@@ -129,17 +129,24 @@ function customSegment(barDef: CustomBarConfig, bars: BarsConfig, theme: ThemeSo
 }
 
 /** Meter rows: built-ins first (replaced by id), custom bars appended in order, wrapped by `BARS_PER_ROW`, never dropped. */
+/** SPIKE auto-detection: OAuth subscription on anthropic/openai-codex only. */
+export function hasLimits(model: { provider: string } | undefined, oauth: boolean): boolean {
+	return !!model && oauth && (model.provider === "anthropic" || model.provider === "openai-codex");
+}
+
 export function statusMeterLines(
 	bars: BarsConfig = loadConfig().bars,
 	theme: ThemeSource = resolveLiveTheme(bars.theme) ?? {},
 	customBars: CustomBarConfig[] = loadConfig().customBars,
 	warn?: (message: string) => void,
+	showLimits?: boolean,
 ): string[] {
 	const { bars: resolved, warnings } = resolveCustomBars(customBars);
 	for (const warning of warnings) warn?.(warning);
 	const byId = new Map(resolved.map((barDef) => [barDef.id, barDef]));
 	const segments: string[] = [];
 	for (const id of ["energy", "h5", "week"] as const) {
+		if (showLimits === false && id !== "energy" && !byId.has(id)) continue;
 		const replacement = byId.get(id);
 		if (replacement) {
 			segments.push(customSegment(replacement, bars, theme));
@@ -218,6 +225,13 @@ export function render(): void {
 
 	const config = loadConfig();
 	const warnMeter = (message: string) => runtime.ctxRef?.ui.notify(message, "error");
+	const showLimits =
+		config.bars.enabled === true ||
+		(config.bars.enabled === "auto" &&
+			hasLimits(
+				runtime.ctxRef.model,
+				runtime.ctxRef.model ? runtime.ctxRef.modelRegistry.isUsingOAuth(runtime.ctxRef.model) : false,
+			));
 	const dialog = config.dialog;
 	const zoom = clampZoom(config.zoom);
 	const maxColumns = widgetColumns();
@@ -244,7 +258,7 @@ export function render(): void {
 
 		const nameColor = 117;
 		const status = statusLines(nameColor, "Petdex", messageColor, maxColumns);
-		const meterLines = statusMeterLines(undefined, undefined, undefined, warnMeter);
+		const meterLines = statusMeterLines(undefined, undefined, undefined, warnMeter, showLimits);
 		const extras = [...status, ...meterLines];
 
 		if (terminalSprite.nativePet) {
@@ -313,7 +327,7 @@ export function render(): void {
 			const status = statusLines(nameColor, tag, messageColor, maxColumns);
 			const lines = orderPetLines(
 				[],
-				[...status, ...statusMeterLines(undefined, undefined, undefined, warnMeter)],
+				[...status, ...statusMeterLines(undefined, undefined, undefined, warnMeter, showLimits)],
 				dialog.position,
 			);
 			const signature = ["text:electron", dialog.position, ...lines].join("\n");
@@ -376,7 +390,7 @@ export function render(): void {
 	const status = statusLines(nameColor, tag, messageColor, maxColumns);
 	const lines = orderPetLines(
 		renderAsciiFrame(),
-		[...status, ...statusMeterLines(undefined, undefined, undefined, warnMeter)],
+		[...status, ...statusMeterLines(undefined, undefined, undefined, warnMeter, showLimits)],
 		dialog.position,
 	);
 

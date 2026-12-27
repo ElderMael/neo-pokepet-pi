@@ -89,6 +89,8 @@ export interface BarsConfig {
 	colors: Record<string, string | number>;
 	/** `"live"` (current pi theme) or a theme name; config colours beat the theme. */
 	theme: string;
+	/** 5h/weekly bars: true, false, or "auto" (OAuth anthropic/openai-codex only). Energy always shows. */
+	enabled?: "auto" | boolean;
 }
 
 export interface PetMessagePack {
@@ -143,6 +145,7 @@ export function defaultConfig(): PokepetConfig {
 			thresholds: [{ pct: 70 }, { pct: 90 }],
 			colors: { energy: "accent", h5: "accent", week: "accent" },
 			theme: "live",
+			enabled: "auto",
 		},
 		messages: { pets: {} },
 		dialog: { placement: "belowEditor", position: "below" },
@@ -302,6 +305,7 @@ export function resolveConfig(raw: unknown): PokepetConfig {
 		}
 		const theme = boundedString(raw.bars.theme, MAX_LABEL_LENGTH);
 		if (theme) config.bars.theme = theme;
+		if (raw.bars.enabled === "auto" || typeof raw.bars.enabled === "boolean") config.bars.enabled = raw.bars.enabled;
 	}
 
 	if (isRecord(raw.messages) && isRecord(raw.messages.pets)) {

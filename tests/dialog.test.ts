@@ -99,6 +99,8 @@ test("should render every placement x position combo via render()", async () => 
 	(runtime as any).ctxRef = {
 		// biome-ignore lint/style/useNamingConvention: ExtensionContext shape
 		hasUI: true,
+		model: { provider: "anthropic" },
+		modelRegistry: { isUsingOAuth: () => true },
 		ui: {
 			setWidget: (_key: string, factory: () => { render: (w: number) => string[] }, opts?: { placement?: string }) => {
 				captured.push({ opts, lines: factory().render(80) });

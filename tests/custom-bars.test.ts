@@ -289,7 +289,7 @@ test("should pass a production warn sink at every statusMeterLines call site", a
 	const { fileURLToPath } = await import("node:url");
 	const source = readFileSync(fileURLToPath(new URL("../extensions/render.ts", import.meta.url)), "utf8");
 	// when inspecting the call sites
-	const sites = source.matchAll(/statusMeterLines\(undefined, undefined, undefined, warnMeter\)/g);
+	const sites = source.matchAll(/statusMeterLines\(undefined, undefined, undefined, warnMeter, showLimits\)/g);
 	// then all three production sites pass warnMeter, defined as a UI notify sink
 	assert.equal([...sites].length, 3);
 	assert.match(source, /const warnMeter = \(message: string\) => runtime\.ctxRef\?\.ui\.notify/);
