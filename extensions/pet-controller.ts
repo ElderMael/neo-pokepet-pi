@@ -40,6 +40,9 @@ export { uninstallPetdexPet };
 
 export const tickIntervalMs = (): number => (isReducedMotion() ? 360 : 180);
 
+/** Below this energy, `tick` naps the pet until a feed raises energy above it. */
+export const NAP_ENERGY_THRESHOLD = 5;
+
 export function isValidKillPid(
 	value: string,
 	selfPid: number = process.pid,
@@ -146,6 +149,15 @@ export function tick(): void {
 	if (state.energy < 10 && !state.hungryNotified && runtime.ctxRef) {
 		state.hungryNotified = true;
 		runtime.ctxRef?.ui.notify("🍇 hungry! feed me? (/pet feed)", "info");
+	}
+	// Nap until fed: force `sleep` below the nap threshold and suppress
+	// every idle/guard/sleep-timer transition while napping. `feedPetResult`
+	// wakes the pet to `happy`; if energy is still below the threshold the
+	// next tick naps it again.
+	if (state.energy < NAP_ENERGY_THRESHOLD) {
+		if (state.mood !== "sleep") setMood("sleep");
+		else callRender();
+		return;
 	}
 
 	const since = now - state.lastActivity;

@@ -191,6 +191,54 @@ test("should not throw or latch when ctxRef is unset below 10 energy", async () 
 	assert.equal(notified.length, 1);
 });
 
+test("should nap at the threshold (energy < 5) on tick", async () => {
+	const { pc, state, runtime } = await loadHungry();
+	const notified: { msg: string; level: string }[] = [];
+	setupHungry(runtime, state, notified, 4);
+	pc.tick();
+	assert.equal(state.mood, "sleep");
+});
+
+test("should stay asleep across ticks below the threshold", async () => {
+	const { pc, state, runtime } = await loadHungry();
+	const notified: { msg: string; level: string }[] = [];
+	setupHungry(runtime, state, notified, 4);
+	state.mood = "happy";
+	state.lastActivity = Date.now() - 100_000; // past idle/guard/sleep timers
+	for (let i = 0; i < 5; i++) {
+		state.energy = 4;
+		runtime.lastEnergyTick = Date.now();
+		pc.tick();
+		assert.equal(state.mood, "sleep");
+	}
+});
+
+test("should wake to happy on feed above the threshold", async () => {
+	const { pc, state, runtime } = await loadHungry();
+	const notified: { msg: string; level: string }[] = [];
+	setupHungry(runtime, state, notified, 4);
+	pc.tick();
+	assert.equal(state.mood, "sleep");
+	state.lastFeed = undefined;
+	pc.feedPetResult(30);
+	assert.equal(state.mood, "happy");
+	assert.equal(state.energy, 34);
+	runtime.lastEnergyTick = Date.now();
+	pc.tick();
+	assert.equal(state.mood, "happy");
+});
+
+test("should not nap at or above the threshold", async () => {
+	const { pc, state, runtime } = await loadHungry();
+	const notified: { msg: string; level: string }[] = [];
+	setupHungry(runtime, state, notified, 5);
+	pc.tick();
+	assert.equal(state.mood, "idle");
+	setupHungry(runtime, state, notified, 50);
+	pc.tick();
+	assert.equal(state.mood, "idle");
+});
+
 test("should parse event lines per-line, skipping corrupt lines", async () => {
 	// given a mix of valid and corrupt event lines
 	const mod = await import("../extensions/state.ts");
