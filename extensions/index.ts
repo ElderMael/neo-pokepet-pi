@@ -8,7 +8,7 @@
 import { basename } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { stopAwake } from "./awake.ts";
-import { handlePetCommand, PET_COMMAND_DESCRIPTION } from "./commands.ts";
+import { getPetArgumentCompletions, handlePetCommand, PET_COMMAND_DESCRIPTION } from "./commands.ts";
 import {
 	CELEBRATORY,
 	detectIntent,
@@ -291,6 +291,7 @@ export default function pokepetExtension(pi: ExtensionAPI) {
 
 	pi.registerCommand("pet", {
 		description: PET_COMMAND_DESCRIPTION,
+		getArgumentCompletions: getPetArgumentCompletions,
 		handler: async (args, ctx) => handlePetCommand(args, ctx),
 	});
 }

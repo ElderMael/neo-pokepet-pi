@@ -5,10 +5,11 @@
 
 import { existsSync } from "node:fs";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { AutocompleteItem } from "@earendil-works/pi-tui";
 import { awakeInfo, awakePid, isAwake, startAwake, stopAwake } from "./awake.ts";
-import { parseFeedAmount, parseZoom, setZoom } from "./config.ts";
+import { MAX_ZOOM, MIN_ZOOM, parseFeedAmount, parseZoom, setZoom } from "./config.ts";
 import { MESSAGES } from "./content.ts";
-import { parseDialogPreset, setDialog } from "./dialog.ts";
+import { DIALOG_PRESETS, parseDialogPreset, setDialog } from "./dialog.ts";
 import {
 	getElectronAvailability,
 	getManagerStatus,
@@ -48,6 +49,8 @@ interface PetCommandDef {
 	aliases?: string[];
 	usage: string;
 	description: string;
+	/** First-argument completions (static or lazily computed, e.g. installed pets). */
+	completions?: string[] | (() => string[]);
 	handler: PetCommandHandler;
 }
 
@@ -64,6 +67,7 @@ export const PET_COMMANDS: PetCommandDef[] = [
 	},
 	{
 		cmd: "style",
+		completions: ["ascii", "image", "terminal"],
 		usage: "/pet style ascii|image|terminal",
 		description: "Switch rendering style",
 		handler: async (ctx, value) => {
@@ -175,6 +179,7 @@ export const PET_COMMANDS: PetCommandDef[] = [
 	{
 		cmd: "uninstall",
 		aliases: ["remove", "delete"],
+		completions: () => listLocalPetdexPets().map((pet) => pet.slug),
 		usage: "/pet uninstall | remove | delete <slug>",
 		description: "Uninstall and delete a Petdex pet from disk",
 		handler: async (ctx, value) => {
@@ -209,6 +214,7 @@ export const PET_COMMANDS: PetCommandDef[] = [
 	},
 	{
 		cmd: "choose",
+		completions: () => [...Object.keys(MON), ...listLocalPetdexPets().map((pet) => pet.slug)],
 		usage: "/pet choose <id>",
 		description: "Partner with an ASCII pet or installed Petdex pet",
 		handler: async (ctx, value) => {
@@ -242,6 +248,7 @@ export const PET_COMMANDS: PetCommandDef[] = [
 	{
 		cmd: "limit",
 		aliases: ["limits", "usage"],
+		completions: ["5h", "5hr", "hour", "hourly", "week", "weekly", "wk"],
 		usage: "/pet limit | limits | usage [5h|week <n>]",
 		description: "Show/set rolling usage caps (e.g. 10m, 50m)",
 		handler: async (ctx, value) => {
@@ -278,6 +285,7 @@ export const PET_COMMANDS: PetCommandDef[] = [
 	},
 	{
 		cmd: "dialog",
+		completions: Object.keys(DIALOG_PRESETS),
 		usage: "/pet dialog above|below|left|right|aboveEditor|belowEditor",
 		description: "Set dialog placement and position (persisted)",
 		handler: async (ctx, value) => {
@@ -291,6 +299,7 @@ export const PET_COMMANDS: PetCommandDef[] = [
 	},
 	{
 		cmd: "size",
+		completions: ["small", "large"],
 		usage: "/pet size small|large",
 		description: "Set pet size",
 		handler: async (ctx, value) => {
@@ -305,6 +314,9 @@ export const PET_COMMANDS: PetCommandDef[] = [
 	},
 	{
 		cmd: "zoom",
+		completions: Array.from({ length: Math.round((MAX_ZOOM - MIN_ZOOM) / 0.1) + 1 }, (_, i) =>
+			(MIN_ZOOM + i * 0.1).toFixed(1),
+		),
 		usage: "/pet zoom <n>",
 		description: "Set zoom 0.5–2.0 (step 0.1, persisted; preset × zoom)",
 		handler: async (ctx, value) => {
@@ -342,6 +354,7 @@ export const PET_COMMANDS: PetCommandDef[] = [
 	{
 		cmd: "awake",
 		aliases: ["caffeinate"],
+		completions: ["on", "status"],
 		usage: "/pet awake | caffeinate [reason]",
 		description: "Keep system awake",
 		handler: async (ctx, value) => {
@@ -514,6 +527,46 @@ export const PET_COMMAND_HELP: { cmd: string; usage: string; description: string
 	({ cmd, usage, description }) => ({ cmd, usage, description }),
 );
 export const PET_COMMAND_DESCRIPTION = `pet: ${PET_COMMANDS.map((c) => c.usage.replace(/^\/pet /, "")).join(" | ")}`;
+
+/**
+ * `getArgumentCompletions` for `/pet` (wired in index.ts).
+ *
+ * Pi passes everything after `/pet ` as one string (e.g. `"style as"`),
+ * and `applyCompletion` replaces that whole string with the item's
+ * `value` — so second-level items must carry the full `"style ascii"`,
+ * not just `"ascii"`. First level completes subcommands and aliases;
+ * second level completes the first argument only (free-form rest
+ * such as a cap value, nickname or kill PID gets no suggestions).
+ */
+export function getPetArgumentCompletions(argumentPrefix: string): AutocompleteItem[] | null {
+	const parts = argumentPrefix.split(" ");
+	const prefix = parts.at(-1) ?? "";
+	const lower = prefix.toLowerCase();
+	const matches = (value: string) => value.toLowerCase().startsWith(lower);
+	const toItems = (values: string[], buildValue: (value: string) => string, description?: string) => {
+		const filtered = values.filter(matches);
+		if (filtered.length === 0) return null;
+		return filtered.map((value) => ({
+			value: buildValue(value),
+			label: value,
+			...(description ? { description } : {}),
+		}));
+	};
+	if (parts.length === 1) {
+		const entries = PET_COMMANDS.flatMap((def) => [
+			{ name: def.cmd, def },
+			...(def.aliases ?? []).map((name) => ({ name, def })),
+		]);
+		const filtered = entries.filter(({ name }) => matches(name));
+		if (filtered.length === 0) return null;
+		return filtered.map(({ name, def }) => ({ value: name, label: name, description: def.description }));
+	}
+	if (parts.length > 2) return null;
+	const def = PET_COMMANDS.find((c) => c.cmd === parts[0] || c.aliases?.includes(parts[0] ?? ""));
+	if (!def?.completions) return null;
+	const values = typeof def.completions === "function" ? def.completions() : def.completions;
+	return toItems(values, (value) => `${parts[0]} ${value}`);
+}
 
 async function defaultPetCommand(ctx: ExtensionContext, _value: string, _rest: string[]): Promise<void> {
 	const tier = tierOf(state.sessions);
