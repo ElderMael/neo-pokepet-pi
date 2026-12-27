@@ -49,7 +49,9 @@ test("should shout only for exactly two Maximum Tomatoes, not three", async () =
 });
 
 test("should stay generic when a Maximum Tomato pair has a wrong emoji", async () => {
-	const { feedComboLine, feedComboNotify, isMaximumTomatoPair, parseFeedFood } = await import("../extensions/content.ts");
+	const { feedComboLine, feedComboNotify, isMaximumTomatoPair, parseFeedFood } = await import(
+		"../extensions/content.ts"
+	);
 	const tomato = parseFeedFood("maximumtomato")!;
 	const impostor = { ...tomato, emoji: "🍎" };
 	assert.ok(!isMaximumTomatoPair([tomato, impostor]));
