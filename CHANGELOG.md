@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.52 - Hungry nap until fed (S4)
+
+- Below 5 energy `tick` forces `sleep` and suppresses
+  idle/guard transitions until a feed raises energy to
+  the threshold, waking the pet to `happy` (single and
+  combo feeds share `napWakeMood`); tests cover decay
+  into the nap and waking on a combo feed.
+
 ## 0.2.51 - Test isolation (HOME race, guard)
 
 - Added a guard asserting every `tests/*.test.ts` imports
