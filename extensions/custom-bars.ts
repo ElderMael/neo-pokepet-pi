@@ -19,6 +19,7 @@ import {
 
 export type { CustomBarConfig };
 
+import { getLimits, type PolledLimits } from "./limits.ts";
 import { state } from "./state.ts";
 import { FIVE_HOURS_MS, getUsageWindow, MAX_WINDOW_MINUTES, WEEK_MS } from "./usage.ts";
 
@@ -113,8 +114,10 @@ function defaultCap(source: CustomBarSource): number {
 	return source === "h5" ? state.cap5h : source === "week" ? state.capWeek : source === "energy" ? 100 : 0;
 }
 
-/** Value + percentage for one bar; `window` is minutes, energy ignores it. */
-export function customBarValue(bar: CustomBarConfig, now = Date.now()): CustomBarValue {
+/** Value + percentage for one bar; `window` is minutes, energy ignores it.
+ *  A fresh polled `h5`/`week` % (see limits.ts) overrides the local
+ *  token/cap percentage for that source; other sources are local. */
+export function customBarValue(bar: CustomBarConfig, now = Date.now(), polled?: PolledLimits): CustomBarValue {
 	if (!isRecord(bar) || !isCustomBarSource(bar.source)) return { value: 0, pct: 0, windowMs: WEEK_MS, cap: 0 };
 	const source = bar.source;
 	const nowMs = Number.isFinite(now) ? now : Date.now();
@@ -132,5 +135,10 @@ export function customBarValue(bar: CustomBarConfig, now = Date.now()): CustomBa
 	const usage = getUsageWindow(windowMs, false, nowMs);
 	const raw = source === "costH5" || source === "costWeek" ? usage.cost : usage.tokens;
 	const value = Number.isFinite(raw) ? Math.max(0, raw) : 0;
+	if (source === "h5" || source === "week") {
+		const polledPct = (polled ?? getLimits(nowMs))[source]?.pct;
+		if (typeof polledPct === "number" && Number.isFinite(polledPct))
+			return { value, pct: Math.max(0, Math.min(100, polledPct)), windowMs, cap };
+	}
 	return { value, pct: pctOf(value, cap), windowMs, cap };
 }

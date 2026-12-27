@@ -8,6 +8,7 @@ import { type BarsConfig, clampZoom, loadConfig, usesLargeArt } from "./config.t
 import { BARS_PER_ROW, type CustomBarConfig, customBarValue, resolveCustomBars } from "./custom-bars.ts";
 import { orderPetLines } from "./dialog.ts";
 import { broadcastState, launchElectron, shouldUseAsciiFallback, stopElectron } from "./electron-manager.ts";
+import { getLimits, type PolledLimits } from "./limits.ts";
 import { buildFrame, MOOD_COLOR } from "./mons.ts";
 import { getNativePetdexFrame } from "./petdex-native-renderer.ts";
 import { getRenderedPetFrame } from "./petdex-renderer.ts";
@@ -110,8 +111,8 @@ function usageSegment(
 }
 
 /** Segment for one resolved custom bar, through `themedBar`. */
-function customSegment(barDef: CustomBarConfig, bars: BarsConfig, theme: ThemeSource): string {
-	const { value, pct } = customBarValue(barDef);
+function customSegment(barDef: CustomBarConfig, bars: BarsConfig, theme: ThemeSource, polled: PolledLimits): string {
+	const { value, pct } = customBarValue(barDef, Date.now(), polled);
 	const glyphs = barDef.glyphs ?? bars.glyphs;
 	const thresholds = barDef.thresholds ?? bars.thresholds;
 	const color = bars.colors[barDef.id] ?? bars.colors[barDef.source];
@@ -143,13 +144,15 @@ export function statusMeterLines(
 ): string[] {
 	const { bars: resolved, warnings } = resolveCustomBars(customBars);
 	for (const warning of warnings) warn?.(warning);
+	// Fresh polled % wins per window; absent windows fall back to local below.
+	const polled = getLimits();
 	const byId = new Map(resolved.map((barDef) => [barDef.id, barDef]));
 	const segments: string[] = [];
 	for (const id of ["energy", "h5", "week"] as const) {
 		if (showLimits === false && id !== "energy" && !byId.has(id)) continue;
 		const replacement = byId.get(id);
 		if (replacement) {
-			segments.push(customSegment(replacement, bars, theme));
+			segments.push(customSegment(replacement, bars, theme, polled));
 			continue;
 		}
 		if (id === "energy")
@@ -164,9 +167,14 @@ export function statusMeterLines(
 				),
 			);
 		else {
-			const usage = getUsageWindows();
-			const window = id === "h5" ? usage.h5 : usage.week;
-			const pct = usagePct(window.tokens, id === "h5" ? state.cap5h : state.capWeek);
+			const polledPct = polled[id]?.pct;
+			let pct: number;
+			if (polledPct !== undefined) {
+				pct = Math.max(0, Math.min(100, polledPct));
+			} else {
+				const usage = getUsageWindows();
+				pct = usagePct(usage[id].tokens, id === "h5" ? state.cap5h : state.capWeek);
+			}
 			segments.push(
 				usageSegment(
 					id === "h5" ? "5h" : "wk",
@@ -182,7 +190,7 @@ export function statusMeterLines(
 		}
 	}
 	for (const barDef of resolved)
-		if (!["energy", "h5", "week"].includes(barDef.id)) segments.push(customSegment(barDef, bars, theme));
+		if (!["energy", "h5", "week"].includes(barDef.id)) segments.push(customSegment(barDef, bars, theme, polled));
 	const rows: string[] = [];
 	for (let i = 0; i < segments.length; i += BARS_PER_ROW) rows.push(segments.slice(i, i + BARS_PER_ROW).join("  "));
 	return rows;
@@ -381,6 +389,7 @@ export function render(): void {
 		process.env.NO_COLOR,
 		usage.h5.tokens,
 		usage.week.tokens,
+		JSON.stringify(getLimits()),
 		maxColumns,
 	].join("\n");
 	if (cheapSignature === lastCheapSignature) return;
