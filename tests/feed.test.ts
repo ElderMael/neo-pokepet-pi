@@ -280,6 +280,34 @@ test("should reject unknown and duplicate feed words without feeding or writing"
 	assert.equal(existsSync(configFile), false);
 });
 
+test("should shout MAXIMUM TOMATO MAXIMUM for two Maximum Tomatoes by name/emoji", async () => {
+	const { feedComboLine, feedComboNotify, FEED_FOODS } = await import("../extensions/content.ts");
+	const tomato = FEED_FOODS.find((food) => food.name === "Maximum Tomato")!;
+	const line = feedComboLine([tomato, tomato], 100);
+	assert.ok(line.includes("MAXIMUM TOMATO MAXIMUM"));
+	assert.ok(line.includes("(Kirby)"));
+	assert.ok(line.includes("FULL POWER!"));
+	const notify = feedComboNotify("Pika", { amount: 100, before: 0, energy: 100 }, [tomato, tomato]);
+	assert.ok(notify.includes("MAXIMUM TOMATO MAXIMUM (Kirby)"));
+	assert.ok(notify.includes("(+200 energy)"));
+	// A single Maximum Tomato is not a combo.
+	assert.ok(!feedComboLine([tomato]).includes("MAXIMUM TOMATO MAXIMUM"));
+});
+
+test("should use the generic combo for Maximum Tomato plus another food", async () => {
+	const { feedComboLine, feedComboNotify, parseFeedFood } = await import("../extensions/content.ts");
+	const tomato = parseFeedFood("maximumtomato")!;
+	const oran = parseFeedFood("Oran Berry")!;
+	const line = feedComboLine([tomato, oran]);
+	assert.ok(!line.includes("MAXIMUM TOMATO MAXIMUM"));
+	assert.ok(line.includes("🍅"));
+	assert.ok(line.includes("🍓"));
+	assert.ok(line.includes("double snack!"));
+	const notify = feedComboNotify("Pika", { amount: 20, before: 0, energy: 100 }, [tomato, oran]);
+	assert.ok(!notify.includes("MAXIMUM TOMATO MAXIMUM"));
+	assert.ok(notify.includes("Maximum Tomato + Oran Berry"));
+});
+
 test("should feed and persist 100 via /pet feed 100", async () => {
 	// given energy 0 and no config file
 	rmSync(configFile, { force: true });

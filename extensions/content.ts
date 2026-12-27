@@ -342,6 +342,44 @@ export function feedNotify(name: string, result: FeedResultLike, food?: FeedFood
 	return `${picked.emoji} ${display} devoured ${/^[aeiou]/i.test(picked.name) ? "an" : "a"} ${picked.name}! (+${amount} energy) · ${feedEnergyEmoji(energy)} ${before} → ${energy} ${feedEnergyBar(energy)} · ${picked.match}`;
 }
 
+/** Maximum Tomato, keyed by name and emoji — never by `FEED_FOODS` index. */
+export function isMaximumTomato(food: FeedFood): boolean {
+	return food.name === "Maximum Tomato" && food.emoji === "\uD83C\uDF45";
+}
+
+/**
+ * Bubble line for a two-feed combo. Exactly two Maximum Tomatoes
+ * shout `MAXIMUM TOMATO MAXIMUM (Kirby)`; any other pair uses the
+ * generic double-snack template listing both foods' emojis.
+ */
+export function feedComboLine(foods: readonly FeedFood[], energy?: number): string {
+	const emojis = foods.map((food) => food.emoji).join("");
+	if (foods.length === 2 && foods.every(isMaximumTomato)) {
+		const line = `${emojis} MAXIMUM TOMATO MAXIMUM (Kirby) \u2728\u2728\u2728`;
+		return energy !== undefined && clampFeedAmount(energy) >= 100 ? `${line} \u26A1 FULL POWER!` : line;
+	}
+	return `${emojis} double snack!`;
+}
+
+/**
+ * One-line combo notify: both foods, combined energy (sum of the
+ * foods' amounts), and the before \u2192 after energy bar. Exactly
+ * two Maximum Tomatoes read `MAXIMUM TOMATO MAXIMUM (Kirby)`.
+ */
+export function feedComboNotify(name: string, result: FeedResultLike, foods: readonly FeedFood[]): string {
+	const before = Math.round(clampFeedAmount(result.before));
+	const energy = Math.round(clampFeedAmount(result.energy));
+	const display = name.trim() || "Your pet";
+	const emojis = foods.map((food) => food.emoji).join("");
+	if (foods.length === 2 && foods.every(isMaximumTomato)) {
+		const amount = foods.reduce((sum, food) => sum + clampFeedAmount(food.amount), 0);
+		return `${emojis} ${display} devoured MAXIMUM TOMATO MAXIMUM (Kirby)! (+${amount} energy) \u00B7 ${feedEnergyEmoji(energy)} ${before} \u2192 ${energy} ${feedEnergyBar(energy)} \u00B7 Kirby's legendary snack`;
+	}
+	const amount = foods.reduce((sum, food) => sum + clampFeedAmount(food.amount), 0);
+	const names = foods.map((food) => food.name).join(" + ");
+	return `${emojis} ${display} devoured ${names}! (+${amount} energy) \u00B7 ${feedEnergyEmoji(energy)} ${before} \u2192 ${energy} ${feedEnergyBar(energy)}`;
+}
+
 /** Non-empty pack lines win; empty arrays fall through to generic. */
 const nonEmpty = (lines: string[] | undefined): lines is string[] => !!lines && lines.length > 0;
 

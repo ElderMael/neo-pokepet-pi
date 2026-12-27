@@ -14,6 +14,40 @@ test("should have messages for the running mood", async () => {
 	assert.ok(lines.every((line) => typeof line === "string" && line.length > 0));
 });
 
+test("should shout MAXIMUM TOMATO MAXIMUM for two Maximum Tomatoes", async () => {
+	const { feedComboLine, feedComboNotify, isMaximumTomato, parseFeedFood } = await import("../extensions/content.ts");
+	const tomato = parseFeedFood("maximumtomato")!;
+	const clone = { ...tomato };
+	assert.ok(isMaximumTomato(tomato));
+	assert.ok(isMaximumTomato(clone));
+	assert.ok(!isMaximumTomato({ ...tomato, emoji: "🍎" }));
+	assert.ok(!isMaximumTomato({ ...tomato, name: "tomato" }));
+	const line = feedComboLine([tomato, clone], 100);
+	assert.ok(line.includes("MAXIMUM TOMATO MAXIMUM"));
+	assert.ok(line.includes("(Kirby)"));
+	assert.ok(line.includes("🍅🍅"));
+	const notify = feedComboNotify("Pika", { amount: 100, before: 0, energy: 100 }, [tomato, clone]);
+	assert.equal(notify.split("\n").length, 1);
+	assert.ok(notify.includes("MAXIMUM TOMATO MAXIMUM (Kirby)"));
+	assert.ok(notify.includes("(+200 energy)"));
+	assert.ok(notify.includes("🔥 0 → 100"));
+});
+
+test("should use the generic combo for Maximum Tomato plus another food", async () => {
+	const { feedComboLine, feedComboNotify, parseFeedFood } = await import("../extensions/content.ts");
+	const tomato = parseFeedFood("maximumtomato")!;
+	const berry = parseFeedFood("berry")!;
+	const line = feedComboLine([tomato, berry]);
+	assert.ok(!line.includes("MAXIMUM TOMATO MAXIMUM"));
+	assert.ok(line.includes("🍅"));
+	assert.ok(line.includes("🍇"));
+	assert.ok(line.includes("double snack!"));
+	const notify = feedComboNotify("Pika", { amount: 15, before: 0, energy: 100 }, [tomato, berry]);
+	assert.ok(!notify.includes("MAXIMUM TOMATO MAXIMUM"));
+	assert.ok(notify.includes("Maximum Tomato + berry"));
+	assert.ok(notify.includes("(+115 energy)"));
+});
+
 test("should have messages for every mood", async () => {
 	// given: the content module
 	const { MESSAGES } = await import("../extensions/content.ts");
