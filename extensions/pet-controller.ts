@@ -323,7 +323,9 @@ export function feedPetResult(amount?: number, food?: FeedFood): FeedResult {
 		const foods = [prev.food, picked];
 		addEnergy(resolved);
 		state.hungryNotified = false;
-		state.mood = "happy";
+		// Wake only once energy reaches the nap threshold; a feed that
+		// leaves energy below it leaves the pet napping.
+		state.mood = state.energy < NAP_ENERGY_THRESHOLD ? "sleep" : "happy";
 		state.message = feedComboLine(foods, state.energy);
 		state.lastFeed = { at: now, food: picked, amount: resolved, before: prev.before, combo: true };
 		state.lastActivity = now;
@@ -341,7 +343,9 @@ export function feedPetResult(amount?: number, food?: FeedFood): FeedResult {
 	const before = Math.round(state.energy);
 	addEnergy(resolved);
 	state.hungryNotified = false;
-	state.mood = "happy";
+	// Wake only once energy reaches the nap threshold; a feed that
+	// leaves energy below it leaves the pet napping.
+	state.mood = state.energy < NAP_ENERGY_THRESHOLD ? "sleep" : "happy";
 	state.message = feedPetLine(resolved, state.energy, picked);
 	state.lastFeed = { at: now, food: picked, amount: resolved, before, combo: false };
 	state.lastActivity = now;

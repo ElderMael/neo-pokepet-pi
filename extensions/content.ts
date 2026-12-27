@@ -365,20 +365,22 @@ export function feedComboLine(foods: readonly FeedFood[], energy?: number): stri
 }
 
 /**
- * One-line combo notify: both foods, combined energy (sum of the
- * foods' amounts), and the before \u2192 after energy bar. Exactly
- * two Maximum Tomatoes read `MAXIMUM TOMATO MAXIMUM (Kirby)`.
+ * One-line combo notify: both foods, combined energy from
+ * `result.amount` (the sum of both feeds' applied amounts, which
+ * may differ from the foods' nominal amounts for explicit
+ * `/pet feed <n>` calls), and the before \u2192 after energy bar.
+ * Exactly two Maximum Tomatoes read `MAXIMUM TOMATO MAXIMUM
+ * (Kirby)`.
  */
 export function feedComboNotify(name: string, result: FeedResultLike, foods: readonly FeedFood[]): string {
+	const amount = Math.round(result.amount);
 	const before = Math.round(clampFeedAmount(result.before));
 	const energy = Math.round(clampFeedAmount(result.energy));
 	const display = name.trim() || "Your pet";
 	const emojis = foods.map((food) => food.emoji).join("");
 	if (foods.length === 2 && foods.every(isMaximumTomato)) {
-		const amount = foods.reduce((sum, food) => sum + clampFeedAmount(food.amount), 0);
 		return `${emojis} ${display} devoured MAXIMUM TOMATO MAXIMUM (Kirby)! (+${amount} energy) \u00B7 ${feedEnergyEmoji(energy)} ${before} \u2192 ${energy} ${feedEnergyBar(energy)} \u00B7 Kirby's legendary snack`;
 	}
-	const amount = foods.reduce((sum, food) => sum + clampFeedAmount(food.amount), 0);
 	const names = foods.map((food) => food.name).join(" + ");
 	return `${emojis} ${display} devoured ${names}! (+${amount} energy) \u00B7 ${feedEnergyEmoji(energy)} ${before} \u2192 ${energy} ${feedEnergyBar(energy)}`;
 }

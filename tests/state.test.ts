@@ -225,6 +225,37 @@ test("should wake to happy on feed above the threshold", async () => {
 	assert.equal(state.mood, "happy");
 });
 
+test("should stay napping on a feed still below the threshold", async () => {
+	const { pc, state, runtime } = await loadHungry();
+	const notified: { msg: string; level: string }[] = [];
+	setupHungry(runtime, state, notified, 2);
+	pc.tick();
+	assert.equal(state.mood, "sleep");
+	state.lastFeed = undefined;
+	pc.feedPetResult(1);
+	assert.equal(state.energy, 3);
+	assert.equal(state.mood, "sleep");
+	state.lastFeed = undefined;
+	pc.feedPetResult(30);
+	assert.equal(state.mood, "happy");
+	assert.equal(state.energy, 33);
+});
+
+test("should wake on a feed raising energy exactly to the threshold", async () => {
+	const { pc, state, runtime } = await loadHungry();
+	const notified: { msg: string; level: string }[] = [];
+	setupHungry(runtime, state, notified, 4);
+	pc.tick();
+	assert.equal(state.mood, "sleep");
+	state.lastFeed = undefined;
+	pc.feedPetResult(1);
+	assert.equal(state.energy, 5);
+	assert.equal(state.mood, "happy");
+	runtime.lastEnergyTick = Date.now();
+	pc.tick();
+	assert.equal(state.mood, "happy");
+});
+
 test("should not nap at or above the threshold", async () => {
 	const { pc, state, runtime } = await loadHungry();
 	const notified: { msg: string; level: string }[] = [];

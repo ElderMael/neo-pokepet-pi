@@ -27,7 +27,7 @@ test("should shout MAXIMUM TOMATO MAXIMUM for two Maximum Tomatoes", async () =>
 	assert.ok(line.includes("MAXIMUM TOMATO MAXIMUM"));
 	assert.ok(line.includes("(Kirby)"));
 	assert.ok(line.includes("🍅🍅"));
-	const notify = feedComboNotify("Pika", { amount: 100, before: 0, energy: 100 }, [tomato, clone]);
+	const notify = feedComboNotify("Pika", { amount: 200, before: 0, energy: 100 }, [tomato, clone]);
 	assert.equal(notify.split("\n").length, 1);
 	assert.ok(notify.includes("MAXIMUM TOMATO MAXIMUM (Kirby)"));
 	assert.ok(notify.includes("(+200 energy)"));
@@ -57,7 +57,7 @@ test("should use the generic combo for Maximum Tomato plus another food", async 
 	assert.ok(line.includes("🍅"));
 	assert.ok(line.includes("🍇"));
 	assert.ok(line.includes("double snack!"));
-	const notify = feedComboNotify("Pika", { amount: 15, before: 0, energy: 100 }, [tomato, berry]);
+	const notify = feedComboNotify("Pika", { amount: 115, before: 0, energy: 100 }, [tomato, berry]);
 	assert.ok(!notify.includes("MAXIMUM TOMATO MAXIMUM"));
 	assert.ok(notify.includes("Maximum Tomato + berry"));
 	assert.ok(notify.includes("(+115 energy)"));

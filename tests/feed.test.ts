@@ -159,7 +159,6 @@ test("should report amount, before and energy from feedPetResult and fanfare the
 	const { pc, state } = await loadFeed();
 	state.energy = 10;
 	state.lastFeed = undefined;
-	state.lastFeed = undefined;
 	const result = pc.feedPetResult(30);
 	assert.deepEqual(
 		{ amount: result.amount, before: result.before, energy: result.energy },
@@ -174,7 +173,6 @@ test("should fanfare /pet feed with emoji, amount and energy bar", async () => {
 	rmSync(configFile, { force: true });
 	const { state } = await loadFeed();
 	state.energy = 0;
-	state.lastFeed = undefined;
 	state.lastFeed = undefined;
 	const { handlePetCommand } = await import("../extensions/commands.ts");
 	const notified: string[] = [];
@@ -232,7 +230,6 @@ test("should feed maximumtomato for 100 and not persist it", async () => {
 	rmSync(configFile, { force: true });
 	const { state } = await loadFeed();
 	state.energy = 0;
-	state.lastFeed = undefined;
 	state.lastFeed = undefined;
 	const { handlePetCommand } = await import("../extensions/commands.ts");
 	const notified: string[] = [];
@@ -307,7 +304,7 @@ test("should shout MAXIMUM TOMATO MAXIMUM for two Maximum Tomatoes by name/emoji
 	assert.ok(line.includes("MAXIMUM TOMATO MAXIMUM"));
 	assert.ok(line.includes("(Kirby)"));
 	assert.ok(line.includes("FULL POWER!"));
-	const notify = feedComboNotify("Pika", { amount: 100, before: 0, energy: 100 }, [tomato, tomato]);
+	const notify = feedComboNotify("Pika", { amount: 200, before: 0, energy: 100 }, [tomato, tomato]);
 	assert.ok(notify.includes("MAXIMUM TOMATO MAXIMUM (Kirby)"));
 	assert.ok(notify.includes("(+200 energy)"));
 	// A single Maximum Tomato is not a combo.
@@ -323,7 +320,7 @@ test("should use the generic combo for Maximum Tomato plus another food", async 
 	assert.ok(line.includes("🍅"));
 	assert.ok(line.includes("🍓"));
 	assert.ok(line.includes("double snack!"));
-	const notify = feedComboNotify("Pika", { amount: 20, before: 0, energy: 100 }, [tomato, oran]);
+	const notify = feedComboNotify("Pika", { amount: 120, before: 0, energy: 100 }, [tomato, oran]);
 	assert.ok(!notify.includes("MAXIMUM TOMATO MAXIMUM"));
 	assert.ok(notify.includes("Maximum Tomato + Oran Berry"));
 });
@@ -369,7 +366,6 @@ test("should stack two feeds within 3s into one combo with summed energy", async
 	const { parseFeedFood } = await import("../extensions/content.ts");
 	state.energy = 0;
 	state.lastFeed = undefined;
-	state.lastFeed = undefined;
 	const first = pc.feedPetResult(undefined, parseFeedFood("berry")!);
 	assert.equal(first.combo, false);
 	const second = pc.feedPetResult(undefined, parseFeedFood("Oran Berry")!);
@@ -396,7 +392,6 @@ test("should start fresh outside the combo window", async () => {
 	const { parseFeedFood } = await import("../extensions/content.ts");
 	state.energy = 0;
 	state.lastFeed = undefined;
-	state.lastFeed = undefined;
 	pc.feedPetResult(undefined, parseFeedFood("berry")!);
 	state.lastFeed!.at = Date.now() - 3001;
 	const second = pc.feedPetResult(undefined, parseFeedFood("Oran Berry")!);
@@ -408,11 +403,37 @@ test("should start fresh outside the combo window", async () => {
 	assert.ok(!state.message.includes("🍇"));
 });
 
-test("should combo mixed foods and clamp combined energy at 100", async () => {
+test("should combo at exactly 3000ms, the window edge", async () => {
 	const { pc, state } = await loadFeed();
 	const { parseFeedFood } = await import("../extensions/content.ts");
 	state.energy = 0;
 	state.lastFeed = undefined;
+	pc.feedPetResult(undefined, parseFeedFood("berry")!);
+	state.lastFeed!.at = Date.now() - 3000;
+	const second = pc.feedPetResult(undefined, parseFeedFood("Oran Berry")!);
+	assert.equal(second.combo, true);
+	assert.equal(second.amount, 35);
+});
+
+test("should render the applied amount, not the food nominal, for an explicit-amount combo", async () => {
+	rmSync(configFile, { force: true });
+	const { state } = await loadFeed();
+	state.energy = 0;
+	state.lastFeed = undefined;
+	const { handlePetCommand } = await import("../extensions/commands.ts");
+	const notified: string[] = [];
+	const ctx = { ui: { notify: (msg: string) => notified.push(msg) } } as never;
+	await handlePetCommand("feed 30", ctx);
+	await handlePetCommand("feed berry", ctx);
+	const out = notified[1]!;
+	assert.ok(out.includes("(+45 energy)"));
+	assert.ok(out.includes("0 \u2192 45"));
+});
+
+test("should combo mixed foods and clamp combined energy at 100", async () => {
+	const { pc, state } = await loadFeed();
+	const { parseFeedFood } = await import("../extensions/content.ts");
+	state.energy = 0;
 	state.lastFeed = undefined;
 	pc.feedPetResult(undefined, parseFeedFood("berry")!);
 	const mixed = pc.feedPetResult(undefined, parseFeedFood("taco")!);
@@ -420,7 +441,6 @@ test("should combo mixed foods and clamp combined energy at 100", async () => {
 	assert.equal(mixed.amount, 45);
 	assert.equal(mixed.energy, 45);
 	state.energy = 90;
-	state.lastFeed = undefined;
 	state.lastFeed = undefined;
 	pc.feedPetResult(undefined, parseFeedFood("berry")!);
 	const clamped = pc.feedPetResult(undefined, parseFeedFood("Oran Berry")!);
@@ -433,7 +453,6 @@ test("should start fresh after a combo, then combo again", async () => {
 	const { pc, state } = await loadFeed();
 	const { parseFeedFood } = await import("../extensions/content.ts");
 	state.energy = 0;
-	state.lastFeed = undefined;
 	state.lastFeed = undefined;
 	pc.feedPetResult(undefined, parseFeedFood("berry")!);
 	pc.feedPetResult(undefined, parseFeedFood("Oran Berry")!);
@@ -452,7 +471,6 @@ test("should render a combo notify via /pet feed berry then /pet feed oran", asy
 	rmSync(configFile, { force: true });
 	const { state } = await loadFeed();
 	state.energy = 0;
-	state.lastFeed = undefined;
 	state.lastFeed = undefined;
 	const { handlePetCommand } = await import("../extensions/commands.ts");
 	const notified: string[] = [];
