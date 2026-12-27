@@ -1,3 +1,10 @@
+## 0.2.30 - Named feed foods
+
+- `/pet feed berry` (and `donut 50`, `50 donut`, `Oran Berry`, …)
+  picks the fanfare food instead of a random one; amount stays
+  optional and still persists when given. Unknown/duplicate words
+  error without feeding or writing.
+
 ## 0.2.29 - Feeding fanfare
 
 - `/pet feed` now celebrates: tiered emoji bubble lines (nibble →
