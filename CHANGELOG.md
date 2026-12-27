@@ -58,6 +58,10 @@
   `true`/`false` override. Energy always shows.
   Schema + README updated; issue #50.
 
+## 0.2.27 - Release lint fixes
+
+- Lint clean; polled limits (L1-L7).
+
 ## 0.2.23 - Tracked config example + JSON Schema
 
 - Tracked `neopokepetpi.json` at the repo root: the
