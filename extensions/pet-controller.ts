@@ -273,7 +273,9 @@ export interface FeedResult extends FeedResultLike {
 export function feedPetResult(amount?: number, food?: FeedFood): FeedResult {
 	let resolved: number;
 	if (amount === undefined) {
-		resolved = loadConfig().feed.amount;
+		// Named food alone uses its own amount (Maximum Tomato: 100);
+		// bare calls use the config default. Neither persists.
+		resolved = food ? food.amount : loadConfig().feed.amount;
 	} else {
 		// Finite-guard before clamp (NaN/Infinity -> 30); write only if changed.
 		resolved = clampFeedAmount(amount);

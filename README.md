@@ -114,7 +114,9 @@ Bare `/pet feed` uses that amount; `/pet feed <n>` feeds `n`
 (clamped to `0`–`100`) and saves it as the new default.
 Optionally name a food — `/pet feed berry`, `/pet feed donut 50`,
 `/pet feed 50 donut` — to pick the fanfare food instead of a
-random one. Unknown words error without feeding or writing. Unknown
+random one. A named food alone uses its own amount (e.g. sushi 25,
+taco 30, pizza 40); `/pet feed maximumtomato` is always 100, in
+Kirby tradition. Unknown words error without feeding or writing. Unknown
 keys are ignored and invalid values fall back per-field.
 
 Zoom keeps the `small`/`large` preset and multiplies it:

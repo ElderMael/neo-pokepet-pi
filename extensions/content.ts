@@ -45,21 +45,142 @@ export const MESSAGES: Record<Mood, string[]> = {
 export interface FeedFood {
 	emoji: string;
 	name: string;
+	/** Energy when fed by name alone (`/pet feed <food>`); an explicit number overrides it. */
+	amount: number;
+	/** A natural pairing, shown in the fanfare. */
+	match: string;
+	/** Food-specific bubble lines; fall back to the tier pool when absent. */
+	lines?: string[];
 }
 
 export const FEED_FOODS: readonly FeedFood[] = [
-	{ emoji: "🍇", name: "berry" },
-	{ emoji: "🍓", name: "Oran Berry" },
-	{ emoji: "🍎", name: "Sitrus Berry" },
-	{ emoji: "🍒", name: "Pecha Berry" },
-	{ emoji: "🍊", name: "Lum Berry" },
-	{ emoji: "🥜", name: "protein snack" },
-	{ emoji: "🍪", name: "cookie" },
-	{ emoji: "🍰", name: "cake slice" },
-	{ emoji: "🧁", name: "cupcake" },
-	{ emoji: "🍩", name: "donut" },
-	{ emoji: "🍬", name: "candy" },
-	{ emoji: "🍫", name: "chocolate bar" },
+	{ emoji: "🍇", name: "berry", amount: 15, match: "a yogurt parfait" },
+	{ emoji: "🍓", name: "Oran Berry", amount: 20, match: "a sunny picnic" },
+	{ emoji: "🍎", name: "Sitrus Berry", amount: 20, match: "lemonade" },
+	{ emoji: "🍒", name: "Pecha Berry", amount: 15, match: "a sweet snack break" },
+	{ emoji: "🍊", name: "Lum Berry", amount: 20, match: "a citrus soda" },
+	{ emoji: "🥜", name: "protein snack", amount: 25, match: "a protein shake" },
+	{ emoji: "🍪", name: "cookie", amount: 15, match: "a glass of milk" },
+	{ emoji: "🍰", name: "cake slice", amount: 25, match: "a birthday candle" },
+	{ emoji: "🧁", name: "cupcake", amount: 20, match: "sprinkles" },
+	{ emoji: "🍩", name: "donut", amount: 20, match: "coffee" },
+	{ emoji: "🍬", name: "candy", amount: 10, match: "a treasure chest" },
+	{ emoji: "🍫", name: "chocolate bar", amount: 25, match: "a cozy blanket" },
+	{
+		emoji: "🌮",
+		name: "taco",
+		amount: 30,
+		match: "salsa & guacamole",
+		lines: ["🌮 *taco Tuesday energy!* *nom nom* thanks!", "🌮 *crunch crunch* taco mode: ON! ✨"],
+	},
+	{
+		emoji: "🍕",
+		name: "pizza slice",
+		amount: 40,
+		match: "extra cheese",
+		lines: ["🍕 *cheese pull!* *nom nom nom* pizza feast! ✨", "🍕 *nom nom* a whole slice — legendary-ish!"],
+	},
+	{
+		emoji: "🍔",
+		name: "burger",
+		amount: 35,
+		match: "fries on the side",
+		lines: ["🍔 *nom nom nom* burger time! Thank you!!", "🍔 *big chomp* the bun held up! ✨"],
+	},
+	{
+		emoji: "🍣",
+		name: "sushi",
+		amount: 25,
+		match: "wasabi & ginger",
+		lines: ["🍣 *delicate nom* sushi, done right! ✨", "🍣 *chomp* fresh fish, happy pet!"],
+	},
+	{
+		emoji: "🍜",
+		name: "ramen",
+		amount: 45,
+		match: "a soft egg",
+		lines: ["🍜 *slurp slurp* ramen feast! *nom nom nom* ✨", "🍜 *steamy nom* broth's perfect!"],
+	},
+	{
+		emoji: "🍝",
+		name: "pasta",
+		amount: 35,
+		match: "parmesan",
+		lines: ["🍝 *twirl nom* pasta party! ✨", "🍝 *nom nom* saucy and splendid!"],
+	},
+	{
+		emoji: "🍟",
+		name: "fries",
+		amount: 20,
+		match: "ketchup",
+		lines: ["🍟 *crunch crunch* fry haul! ✨", "🍟 *nom nom* salty and golden!"],
+	},
+	{
+		emoji: "🍦",
+		name: "ice cream",
+		amount: 20,
+		match: "sprinkles",
+		lines: ["🍦 *lick lick* ice cream! So cold, so good! ✨", "🍦 *nom nom* brain freeze, but worth it!"],
+	},
+	{
+		emoji: "🌭",
+		name: "hot dog",
+		amount: 25,
+		match: "mustard",
+		lines: ["🌭 *nom nom* hot dog, all the way! ✨", "🌭 *chomp* relish included!"],
+	},
+	{
+		emoji: "🥪",
+		name: "sandwich",
+		amount: 25,
+		match: "crispy chips",
+		lines: ["🥪 *nom nom* sandwich squad! ✨", "🥪 *chomp* the crust stayed crunchy!"],
+	},
+	{
+		emoji: "🥗",
+		name: "salad",
+		amount: 15,
+		match: "lemon dressing",
+		lines: ["🥗 *crunch* salad days! Fresh and feisty!", "🥗 *nom nom* greens, but make it fun!"],
+	},
+	{
+		emoji: "🥟",
+		name: "dumplings",
+		amount: 30,
+		match: "soy sauce",
+		lines: ["🥟 *nom nom nom* dumpling parade! ✨", "🥟 *steamy chomp* one more? ✨"],
+	},
+	{
+		emoji: "🌯",
+		name: "burrito",
+		amount: 40,
+		match: "salsa",
+		lines: ["🌯 *nom nom nom* burrito-sized feast! ✨", "🌯 *big chomp* wrapped with love!"],
+	},
+	{
+		emoji: "🍿",
+		name: "popcorn",
+		amount: 15,
+		match: "butter",
+		lines: ["🍿 *pop pop* movie snack! ✨", "🍿 *crunch* buttery and brilliant!"],
+	},
+	{
+		emoji: "🥞",
+		name: "pancakes",
+		amount: 25,
+		match: "maple syrup",
+		lines: ["🥞 *nom nom* pancake stack! ✨", "🥞 *syrupy chomp* breakfast champion!"],
+	},
+	{
+		emoji: "🍅",
+		name: "Maximum Tomato",
+		amount: 100,
+		match: "Kirby's legendary snack",
+		lines: [
+			"🍅 MAXIMUM TOMATO! *inhales* — 100%! Kirby would approve! ✨✨✨",
+			"🍅 *NOM NOM NOM* the Maximum Tomato is gone! Full power! ✨✨✨",
+		],
+	},
 ];
 
 export type FeedTier = "none" | "nibble" | "snack" | "feast" | "banquet" | "legendary";
@@ -138,6 +259,8 @@ export function parseFeedFood(value: string): FeedFood | null {
 	aliases["cake"] = FEED_FOODS[7]!;
 	aliases["chocolate"] = FEED_FOODS[11]!;
 	aliases["doughnut"] = FEED_FOODS[9]!;
+	aliases["tomato"] = FEED_FOODS[FEED_FOODS.length - 1]!;
+	aliases["maxtomato"] = FEED_FOODS[FEED_FOODS.length - 1]!;
 	return aliases[key] ?? null;
 }
 
@@ -155,6 +278,22 @@ export const FEED_FOOD_COMPLETIONS: string[] = [
 	"donut",
 	"candy",
 	"chocolate",
+	"taco",
+	"pizza",
+	"burger",
+	"sushi",
+	"ramen",
+	"pasta",
+	"fries",
+	"icecream",
+	"hotdog",
+	"sandwich",
+	"salad",
+	"dumplings",
+	"burrito",
+	"popcorn",
+	"pancakes",
+	"maximumtomato",
 ];
 
 /** Random food, falling back to the first entry on an empty pool. */
@@ -162,9 +301,9 @@ export function pickFeedFood(): FeedFood {
 	return FEED_FOODS[Math.floor(Math.random() * FEED_FOODS.length)] ?? FEED_FOODS[0]!;
 }
 
-/** Pet bubble line for a feed: tier pool + food, plus a full-power flourish at 100. */
+/** Pet bubble line for a feed: food-specific lines win, else tier pool; full-power flourish at 100. */
 export function feedPetLine(amount: number, energy: number, food: FeedFood = pickFeedFood()): string {
-	const pool = FEED_LINES[feedTier(amount)];
+	const pool = food.lines?.length ? food.lines : FEED_LINES[feedTier(amount)];
 	const template = pool[Math.floor(Math.random() * pool.length)] ?? pool[0]!;
 	const line = template.replaceAll("{emoji}", food.emoji).replaceAll("{food}", food.name);
 	return clampFeedAmount(energy) >= 100 ? `${line} ⚡ FULL POWER!` : line;
@@ -207,6 +346,7 @@ export function feedNotify(name: string, result: FeedResultLike, petLine?: strin
 		"🎉 FEEDING FANFARE 🎉",
 		`${picked.emoji} ${display} just devoured ${/^[aeiou]/i.test(picked.name) ? "an" : "a"} ${picked.name}! (+${amount} energy)`,
 		`${feedEnergyEmoji(energy)} Energy ${before} → ${energy} ${feedEnergyBar(energy)}`,
+		`${picked.emoji} Perfect pairing: ${picked.match}`,
 		`💬 "${bubble}"`,
 	].join("\n");
 }

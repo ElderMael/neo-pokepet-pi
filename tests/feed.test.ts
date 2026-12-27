@@ -155,7 +155,6 @@ test("should report amount, before and energy from feedPetResult and fanfare the
 	assert.equal(result.food.emoji.length > 0, true);
 	assert.equal(state.mood, "happy");
 	assert.ok(state.message.includes(result.food.emoji));
-	assert.ok(state.message.includes(result.food.name));
 });
 
 test("should fanfare /pet feed with emoji, amount and energy bar", async () => {
@@ -171,23 +170,34 @@ test("should fanfare /pet feed with emoji, amount and energy bar", async () => {
 	assert.ok(out.includes("(+30 energy)"));
 	assert.ok(out.includes("Energy 0 → 30"));
 	assert.ok(out.split("\n").length >= 4);
-	assert.ok(state.message.includes("🍇") || /[🍓🍎🍒🍊🥜🍪🍰🧁🍩🍬🍫🎉✨]/u.test(state.message));
+	assert.ok(/[🍇🍓🍎🍒🍊🥜🍪🍰🧁🍩🍬🍫🌮🍕🍔🍣🍜🍝🍟🍦🌭🥪🥗🥟🌯🍿🥞🍅🎉✨]/u.test(state.message));
 });
 
 test("should parse feed food words case- and separator-insensitively", async () => {
 	const { parseFeedFood } = await import("../extensions/content.ts");
-	assert.deepEqual(parseFeedFood("berry"), { emoji: "🍇", name: "berry" });
-	assert.deepEqual(parseFeedFood("Oran Berry"), { emoji: "🍓", name: "Oran Berry" });
-	assert.deepEqual(parseFeedFood("oran-berry"), { emoji: "🍓", name: "Oran Berry" });
-	assert.deepEqual(parseFeedFood("DONUT"), { emoji: "🍩", name: "donut" });
-	assert.deepEqual(parseFeedFood("chocolate-bar"), { emoji: "🍫", name: "chocolate bar" });
-	assert.deepEqual(parseFeedFood("snack"), { emoji: "🥜", name: "protein snack" });
-	assert.deepEqual(parseFeedFood("cake"), { emoji: "🍰", name: "cake slice" });
+	const id = (v: string) => {
+		const f = parseFeedFood(v);
+		return f ? `${f.emoji} ${f.name} ${f.amount}` : null;
+	};
+	assert.equal(id("berry"), "🍇 berry 15");
+	assert.equal(id("Oran Berry"), "🍓 Oran Berry 20");
+	assert.equal(id("oran-berry"), "🍓 Oran Berry 20");
+	assert.equal(id("DONUT"), "🍩 donut 20");
+	assert.equal(id("chocolate-bar"), "🍫 chocolate bar 25");
+	assert.equal(id("snack"), "🥜 protein snack 25");
+	assert.equal(id("cake"), "🍰 cake slice 25");
+	assert.equal(id("taco"), "🌮 taco 30");
+	assert.equal(id("pizza"), "🍕 pizza slice 40");
+	assert.equal(id("ice cream"), "🍦 ice cream 20");
+	assert.equal(id("maximumtomato"), "🍅 Maximum Tomato 100");
+	assert.equal(id("maximum tomato"), "🍅 Maximum Tomato 100");
+	assert.equal(id("Maximum-Tomato"), "🍅 Maximum Tomato 100");
+	assert.equal(id("tomato"), "🍅 Maximum Tomato 100");
 	assert.equal(parseFeedFood("50"), null);
 	assert.equal(parseFeedFood("dragon"), null);
 });
 
-test("should feed a named food at the default amount via /pet feed berry", async () => {
+test("should feed a named food at its own amount via /pet feed berry", async () => {
 	rmSync(configFile, { force: true });
 	const { state } = await loadFeed();
 	state.energy = 0;
@@ -195,11 +205,43 @@ test("should feed a named food at the default amount via /pet feed berry", async
 	const notified: string[] = [];
 	const ctx = { ui: { notify: (msg: string) => notified.push(msg) } } as never;
 	await handlePetCommand("feed berry", ctx);
-	assert.equal(state.energy, 30); // default amount
+	assert.equal(state.energy, 15); // berry's own amount, not the config default
 	assert.ok(state.message.includes("🍇"));
 	assert.ok(state.message.includes("berry"));
 	assert.ok(notified[0]!.includes("🍇"));
-	assert.ok(notified[0]!.includes("(+30 energy)"));
+	assert.ok(notified[0]!.includes("(+15 energy)"));
+	assert.ok(notified[0]!.includes("Perfect pairing: a yogurt parfait"));
+});
+
+test("should feed maximumtomato for 100 and not persist it", async () => {
+	rmSync(configFile, { force: true });
+	const { state } = await loadFeed();
+	state.energy = 0;
+	const { handlePetCommand } = await import("../extensions/commands.ts");
+	const notified: string[] = [];
+	const ctx = { ui: { notify: (msg: string) => notified.push(msg) } } as never;
+	await handlePetCommand("feed maximumtomato", ctx);
+	assert.equal(state.energy, 100);
+	assert.ok(state.message.includes("🍅"));
+	assert.ok(state.message.toLowerCase().includes("maximum tomato"));
+	assert.ok(notified[0]!.includes("🍅"));
+	assert.ok(notified[0]!.includes("(+100 energy)"));
+	assert.ok(notified[0]!.includes("Perfect pairing: Kirby's legendary snack"));
+	assert.equal(existsSync(configFile), false);
+});
+
+test("should use the food emoji in both notify and bubble for /pet feed taco", async () => {
+	rmSync(configFile, { force: true });
+	const { state } = await loadFeed();
+	state.energy = 0;
+	const { handlePetCommand } = await import("../extensions/commands.ts");
+	const notified: string[] = [];
+	const ctx = { ui: { notify: (msg: string) => notified.push(msg) } } as never;
+	await handlePetCommand("feed taco", ctx);
+	assert.equal(state.energy, 30); // taco's own amount
+	assert.ok(notified[0]!.includes("🌮"));
+	assert.ok(state.message.includes("🌮"));
+	assert.ok(notified[0]!.includes("Perfect pairing: salsa & guacamole"));
 });
 
 test("should accept food and amount in either order and persist the amount", async () => {
