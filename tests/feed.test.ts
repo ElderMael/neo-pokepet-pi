@@ -408,11 +408,21 @@ test("should combo at exactly 3000ms, the window edge", async () => {
 	const { parseFeedFood } = await import("../extensions/content.ts");
 	state.energy = 0;
 	state.lastFeed = undefined;
-	pc.feedPetResult(undefined, parseFeedFood("berry")!);
-	state.lastFeed!.at = Date.now() - 3000;
-	const second = pc.feedPetResult(undefined, parseFeedFood("Oran Berry")!);
-	assert.equal(second.combo, true);
-	assert.equal(second.amount, 35);
+	// Freeze the clock so the second feed lands exactly 3000 ms after
+	// the first; a real clock tick between setting `at` and feeding
+	// would make the diff 3001 and flake this edge test.
+	const realNow = Date.now;
+	const firstAt = 1_700_000_000_000;
+	Date.now = () => firstAt;
+	try {
+		pc.feedPetResult(undefined, parseFeedFood("berry")!);
+		Date.now = () => firstAt + 3000;
+		const second = pc.feedPetResult(undefined, parseFeedFood("Oran Berry")!);
+		assert.equal(second.combo, true);
+		assert.equal(second.amount, 35);
+	} finally {
+		Date.now = realNow;
+	}
 });
 
 test("should render the applied amount, not the food nominal, for an explicit-amount combo", async () => {
