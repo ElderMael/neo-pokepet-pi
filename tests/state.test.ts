@@ -256,6 +256,34 @@ test("should wake on a feed raising energy exactly to the threshold", async () =
 	assert.equal(state.mood, "happy");
 });
 
+test("should nap when decay drops energy below the threshold", async () => {
+	const { pc, state, runtime } = await loadHungry();
+	const notified: { msg: string; level: string }[] = [];
+	setupHungry(runtime, state, notified, 6);
+	// stale lastEnergyTick: 30 s of decay drops energy 6 -> below 5
+	runtime.lastEnergyTick = Date.now() - 30_000;
+	pc.tick();
+	assert.equal(state.mood, "sleep");
+	assert.ok(state.energy < 5);
+});
+
+test("should wake to happy on a combo feed raising energy to the threshold", async () => {
+	const { pc, state, runtime } = await loadHungry();
+	const notified: { msg: string; level: string }[] = [];
+	setupHungry(runtime, state, notified, 2);
+	pc.tick();
+	assert.equal(state.mood, "sleep");
+	state.lastFeed = undefined;
+	pc.feedPetResult(1);
+	assert.equal(state.energy, 3);
+	assert.equal(state.mood, "sleep");
+	// second feed within the combo window stacks and wakes the pet
+	const result = pc.feedPetResult(30);
+	assert.equal(result.combo, true);
+	assert.equal(state.energy, 33);
+	assert.equal(state.mood, "happy");
+});
+
 test("should not nap at or above the threshold", async () => {
 	const { pc, state, runtime } = await loadHungry();
 	const notified: { msg: string; level: string }[] = [];

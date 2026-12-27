@@ -40,8 +40,13 @@ export { uninstallPetdexPet };
 
 export const tickIntervalMs = (): number => (isReducedMotion() ? 360 : 180);
 
-/** Below this energy, `tick` naps the pet until a feed raises energy above it. */
+/** Below this energy, `tick` naps the pet until a feed raises energy to it. */
 export const NAP_ENERGY_THRESHOLD = 5;
+
+/** Mood after a feed: still napping below the threshold, `happy` at or above it. */
+export function napWakeMood(): Mood {
+	return state.energy < NAP_ENERGY_THRESHOLD ? "sleep" : "happy";
+}
 
 export function isValidKillPid(
 	value: string,
@@ -323,9 +328,7 @@ export function feedPetResult(amount?: number, food?: FeedFood): FeedResult {
 		const foods = [prev.food, picked];
 		addEnergy(resolved);
 		state.hungryNotified = false;
-		// Wake only once energy reaches the nap threshold; a feed that
-		// leaves energy below it leaves the pet napping.
-		state.mood = state.energy < NAP_ENERGY_THRESHOLD ? "sleep" : "happy";
+		state.mood = napWakeMood();
 		state.message = feedComboLine(foods, state.energy);
 		state.lastFeed = { at: now, food: picked, amount: resolved, before: prev.before, combo: true };
 		state.lastActivity = now;
@@ -343,9 +346,7 @@ export function feedPetResult(amount?: number, food?: FeedFood): FeedResult {
 	const before = Math.round(state.energy);
 	addEnergy(resolved);
 	state.hungryNotified = false;
-	// Wake only once energy reaches the nap threshold; a feed that
-	// leaves energy below it leaves the pet napping.
-	state.mood = state.energy < NAP_ENERGY_THRESHOLD ? "sleep" : "happy";
+	state.mood = napWakeMood();
 	state.message = feedPetLine(resolved, state.energy, picked);
 	state.lastFeed = { at: now, food: picked, amount: resolved, before, combo: false };
 	state.lastActivity = now;
