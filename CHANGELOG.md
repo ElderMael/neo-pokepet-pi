@@ -1,3 +1,9 @@
+## 0.2.32 - One-line feed messages
+
+- `/pet feed` fanfare is now a single tasteful, playful line
+  (food, amount, energy and pairing); bubble lines shortened
+  to match. The bubble no longer repeats in the notify.
+
 ## 0.2.31 - Human menu & Maximum Tomato
 
 - 16 more popular foods (taco, pizza, burger, sushi, ramen, …),
