@@ -48,6 +48,25 @@ test("should use the generic combo for Maximum Tomato plus another food", async 
 	assert.ok(notify.includes("(+115 energy)"));
 });
 
+test("should list both foods in a generic combo line and notify", async () => {
+	const { feedComboLine, feedComboNotify, parseFeedFood } = await import("../extensions/content.ts");
+	const berry = parseFeedFood("berry")!;
+	const oran = parseFeedFood("Oran Berry")!;
+	const line = feedComboLine([berry, oran], 35);
+	assert.ok(line.includes("🍇"));
+	assert.ok(line.includes("🍓"));
+	assert.ok(line.includes("double snack!"));
+	assert.ok(line.includes("berry + Oran Berry"));
+	assert.ok(!line.includes("FULL POWER!"));
+	assert.ok(feedComboLine([berry, oran], 100).includes("FULL POWER!"));
+	const notify = feedComboNotify("Pika", { amount: 35, before: 0, energy: 35 }, [berry, oran]);
+	assert.equal(notify.split("\n").length, 1);
+	assert.ok(notify.includes("🍇🍓"));
+	assert.ok(notify.includes("berry + Oran Berry"));
+	assert.ok(notify.includes("(+35 energy)"));
+	assert.ok(notify.includes("0 → 35"));
+});
+
 test("should have messages for every mood", async () => {
 	// given: the content module
 	const { MESSAGES } = await import("../extensions/content.ts");

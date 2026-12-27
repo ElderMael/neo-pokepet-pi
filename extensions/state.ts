@@ -21,7 +21,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { Intent } from "./content.ts";
+import type { FeedFood, Intent } from "./content.ts";
 import type { Mon, Mood } from "./mons.ts";
 import { isValidSlug } from "./petdex.ts";
 
@@ -51,6 +51,8 @@ export interface PokeState {
 	toolActive: boolean;
 	/** Latched once the hungry (< 10 energy) notify fires; re-armed at >= 20 or on feed. */
 	hungryNotified: boolean;
+	/** Last feed, for combo detection: a second feed within 3 s stacks into one combo. Not persisted. */
+	lastFeed?: { at: number; food: FeedFood; amount: number; before: number; combo: boolean };
 	/** User-configurable token caps for the rolling 5h / weekly usage bars. */
 	cap5h: number;
 	capWeek: number;

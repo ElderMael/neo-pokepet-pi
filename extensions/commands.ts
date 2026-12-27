@@ -8,7 +8,7 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 import { awakeInfo, awakePid, isAwake, startAwake, stopAwake } from "./awake.ts";
 import { MAX_ZOOM, MIN_ZOOM, parseFeedAmount, parseZoom, setZoom } from "./config.ts";
-import { FEED_FOOD_COMPLETIONS, feedNotify, MESSAGES, parseFeedFood } from "./content.ts";
+import { FEED_FOOD_COMPLETIONS, feedComboNotify, feedNotify, MESSAGES, parseFeedFood } from "./content.ts";
 import { DIALOG_PRESETS, parseDialogPreset, setDialog } from "./dialog.ts";
 import {
 	getElectronAvailability,
@@ -256,7 +256,12 @@ export const PET_COMMANDS: PetCommandDef[] = [
 				}
 			}
 			const result = feedPetResult(amount ?? undefined, food ?? undefined);
-			return ctx.ui.notify(feedNotify(displayName(), result, result.food), "info");
+			return ctx.ui.notify(
+				result.combo
+					? feedComboNotify(displayName(), result, result.foods)
+					: feedNotify(displayName(), result, result.food),
+				"info",
+			);
 		},
 	},
 	{

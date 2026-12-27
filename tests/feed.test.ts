@@ -22,6 +22,7 @@ test("should feed the config amount on a bare feedPet call", async () => {
 	writeFileSync(configFile, JSON.stringify({ feed: { amount: 100 } }));
 	const { pc, state } = await loadFeed();
 	state.energy = 0;
+	state.lastFeed = undefined;
 	// when feeding with no argument
 	const energy = pc.feedPet();
 	// then 100 was fed from config
@@ -33,9 +34,11 @@ test("should feed 30 by default and persist an explicit amount", async () => {
 	rmSync(configFile, { force: true });
 	const { pc, state } = await loadFeed();
 	state.energy = 0;
+	state.lastFeed = undefined;
 	// when feeding bare, then feeding 55
 	assert.equal(pc.feedPet(), 30);
 	state.energy = 0;
+	state.lastFeed = undefined;
 	assert.equal(pc.feedPet(55), 55);
 	// then 55 was written as the new default
 	assert.equal(JSON.parse(readFileSync(configFile, "utf8")).feed.amount, 55);
@@ -45,9 +48,11 @@ test("should clamp explicit amounts to 0-100", async () => {
 	// given energy 0
 	const { pc, state } = await loadFeed();
 	state.energy = 0;
+	state.lastFeed = undefined;
 	// when feeding 999, then -5
 	assert.equal(pc.feedPet(999), 100);
 	state.energy = 0;
+	state.lastFeed = undefined;
 	assert.equal(pc.feedPet(-5), 0);
 	// then the clamped value persisted
 	assert.equal(JSON.parse(readFileSync(configFile, "utf8")).feed.amount, 0);
@@ -58,6 +63,7 @@ test("should reject non-numeric feed via /pet feed abc with no feed or write", a
 	rmSync(configFile, { force: true });
 	const { pc, state } = await loadFeed();
 	state.energy = 10;
+	state.lastFeed = undefined;
 	const { handlePetCommand } = await import("../extensions/commands.ts");
 	const notified: { msg: string; level: string }[] = [];
 	const ctx = { ui: { notify: (msg: string, level: string) => notified.push({ msg, level }) } } as never;
@@ -74,12 +80,14 @@ test("should feed and persist via /pet feed 999 and bare /pet feed", async () =>
 	// given energy 0
 	const { state } = await loadFeed();
 	state.energy = 0;
+	state.lastFeed = undefined;
 	const { handlePetCommand } = await import("../extensions/commands.ts");
 	const ctx = { ui: { notify: () => {} } } as never;
 	// when running /pet feed 999, then bare /pet feed from energy 0
 	await handlePetCommand("feed 999", ctx);
 	assert.equal(state.energy, 100);
 	state.energy = 0;
+	state.lastFeed = undefined;
 	await handlePetCommand("feed", ctx);
 	// then the persisted 100 fed again
 	assert.equal(state.energy, 100);
@@ -90,6 +98,7 @@ test("should feed 30 for NaN and only write when the amount changes", async () =
 	writeFileSync(configFile, JSON.stringify({ feed: { amount: 55 } }));
 	const { pc, state } = await loadFeed();
 	state.energy = 0;
+	state.lastFeed = undefined;
 	// when feeding NaN, then feeding the unchanged 30
 	assert.equal(pc.feedPet(Number.NaN), 30);
 	assert.equal(JSON.parse(readFileSync(configFile, "utf8")).feed.amount, 30);
@@ -97,6 +106,7 @@ test("should feed 30 for NaN and only write when the amount changes", async () =
 	const when = new Date(2000, 0, 1);
 	utimesSync(configFile, when, when);
 	state.energy = 0;
+	state.lastFeed = undefined;
 	assert.equal(pc.feedPet(30), 30);
 	// then the unchanged amount did not rewrite the file
 	assert.equal(statSync(configFile).mtime.getTime(), when.getTime());
@@ -149,6 +159,8 @@ test("should report amount, before and energy from feedPetResult and fanfare the
 	rmSync(configFile, { force: true });
 	const { pc, state } = await loadFeed();
 	state.energy = 10;
+	state.lastFeed = undefined;
+	state.lastFeed = undefined;
 	const result = pc.feedPetResult(30);
 	assert.deepEqual(
 		{ amount: result.amount, before: result.before, energy: result.energy },
@@ -163,6 +175,8 @@ test("should fanfare /pet feed with emoji, amount and energy bar", async () => {
 	rmSync(configFile, { force: true });
 	const { state } = await loadFeed();
 	state.energy = 0;
+	state.lastFeed = undefined;
+	state.lastFeed = undefined;
 	const { handlePetCommand } = await import("../extensions/commands.ts");
 	const notified: string[] = [];
 	const ctx = { ui: { notify: (msg: string) => notified.push(msg) } } as never;
@@ -202,6 +216,7 @@ test("should feed a named food at its own amount via /pet feed berry", async () 
 	rmSync(configFile, { force: true });
 	const { state } = await loadFeed();
 	state.energy = 0;
+	state.lastFeed = undefined;
 	const { handlePetCommand } = await import("../extensions/commands.ts");
 	const notified: string[] = [];
 	const ctx = { ui: { notify: (msg: string) => notified.push(msg) } } as never;
@@ -218,6 +233,8 @@ test("should feed maximumtomato for 100 and not persist it", async () => {
 	rmSync(configFile, { force: true });
 	const { state } = await loadFeed();
 	state.energy = 0;
+	state.lastFeed = undefined;
+	state.lastFeed = undefined;
 	const { handlePetCommand } = await import("../extensions/commands.ts");
 	const notified: string[] = [];
 	const ctx = { ui: { notify: (msg: string) => notified.push(msg) } } as never;
@@ -236,6 +253,7 @@ test("should use the food emoji in both notify and bubble for /pet feed taco", a
 	rmSync(configFile, { force: true });
 	const { state } = await loadFeed();
 	state.energy = 0;
+	state.lastFeed = undefined;
 	const { handlePetCommand } = await import("../extensions/commands.ts");
 	const notified: string[] = [];
 	const ctx = { ui: { notify: (msg: string) => notified.push(msg) } } as never;
@@ -253,11 +271,13 @@ test("should accept food and amount in either order and persist the amount", asy
 	const { handlePetCommand } = await import("../extensions/commands.ts");
 	const ctx = { ui: { notify: () => {} } } as never;
 	state.energy = 0;
+	state.lastFeed = undefined;
 	await handlePetCommand("feed donut 50", ctx);
 	assert.equal(state.energy, 50);
 	assert.ok(state.message.includes("🍩"));
 	assert.equal(JSON.parse(readFileSync(configFile, "utf8")).feed.amount, 50);
 	state.energy = 0;
+	state.lastFeed = undefined;
 	await handlePetCommand("feed 20 donut", ctx);
 	assert.equal(state.energy, 20);
 	assert.ok(state.message.includes("🍩"));
@@ -267,6 +287,7 @@ test("should reject unknown and duplicate feed words without feeding or writing"
 	rmSync(configFile, { force: true });
 	const { state } = await loadFeed();
 	state.energy = 10;
+	state.lastFeed = undefined;
 	const { handlePetCommand } = await import("../extensions/commands.ts");
 	const notified: { msg: string; level: string }[] = [];
 	const ctx = { ui: { notify: (msg: string, level: string) => notified.push({ msg, level }) } } as never;
@@ -308,11 +329,115 @@ test("should use the generic combo for Maximum Tomato plus another food", async 
 	assert.ok(notify.includes("Maximum Tomato + Oran Berry"));
 });
 
+test("should stack two feeds within 3s into one combo with summed energy", async () => {
+	const { pc, state } = await loadFeed();
+	const { parseFeedFood } = await import("../extensions/content.ts");
+	state.energy = 0;
+	state.lastFeed = undefined;
+	state.lastFeed = undefined;
+	const first = pc.feedPetResult(undefined, parseFeedFood("berry")!);
+	assert.equal(first.combo, false);
+	const second = pc.feedPetResult(undefined, parseFeedFood("Oran Berry")!);
+	assert.equal(second.combo, true);
+	assert.equal(second.amount, 35);
+	assert.equal(second.before, 0);
+	assert.equal(second.energy, 35);
+	assert.deepEqual(
+		second.foods.map((f) => f.name),
+		["berry", "Oran Berry"],
+	);
+	assert.deepEqual(
+		second.comboFoods.map((f) => f.name),
+		["berry", "Oran Berry"],
+	);
+	assert.ok(state.message.includes("🍇"));
+	assert.ok(state.message.includes("🍓"));
+	assert.ok(state.message.includes("double snack!"));
+	assert.ok(state.message.includes("berry + Oran Berry"));
+});
+
+test("should start fresh outside the combo window", async () => {
+	const { pc, state } = await loadFeed();
+	const { parseFeedFood } = await import("../extensions/content.ts");
+	state.energy = 0;
+	state.lastFeed = undefined;
+	state.lastFeed = undefined;
+	pc.feedPetResult(undefined, parseFeedFood("berry")!);
+	state.lastFeed!.at = Date.now() - 3001;
+	const second = pc.feedPetResult(undefined, parseFeedFood("Oran Berry")!);
+	assert.equal(second.combo, false);
+	assert.equal(second.amount, 20);
+	assert.equal(second.before, 15);
+	assert.equal(second.energy, 35);
+	assert.ok(state.message.includes("🍓"));
+	assert.ok(!state.message.includes("🍇"));
+});
+
+test("should combo mixed foods and clamp combined energy at 100", async () => {
+	const { pc, state } = await loadFeed();
+	const { parseFeedFood } = await import("../extensions/content.ts");
+	state.energy = 0;
+	state.lastFeed = undefined;
+	state.lastFeed = undefined;
+	pc.feedPetResult(undefined, parseFeedFood("berry")!);
+	const mixed = pc.feedPetResult(undefined, parseFeedFood("taco")!);
+	assert.equal(mixed.combo, true);
+	assert.equal(mixed.amount, 45);
+	assert.equal(mixed.energy, 45);
+	state.energy = 90;
+	state.lastFeed = undefined;
+	state.lastFeed = undefined;
+	pc.feedPetResult(undefined, parseFeedFood("berry")!);
+	const clamped = pc.feedPetResult(undefined, parseFeedFood("Oran Berry")!);
+	assert.equal(clamped.amount, 35);
+	assert.equal(clamped.before, 90);
+	assert.equal(clamped.energy, 100);
+});
+
+test("should start fresh after a combo, then combo again", async () => {
+	const { pc, state } = await loadFeed();
+	const { parseFeedFood } = await import("../extensions/content.ts");
+	state.energy = 0;
+	state.lastFeed = undefined;
+	state.lastFeed = undefined;
+	pc.feedPetResult(undefined, parseFeedFood("berry")!);
+	pc.feedPetResult(undefined, parseFeedFood("Oran Berry")!);
+	const third = pc.feedPetResult(undefined, parseFeedFood("taco")!);
+	assert.equal(third.combo, false);
+	assert.equal(third.amount, 30);
+	assert.equal(third.before, 35);
+	const fourth = pc.feedPetResult(undefined, parseFeedFood("donut")!);
+	assert.equal(fourth.combo, true);
+	assert.equal(fourth.amount, 50);
+	assert.equal(fourth.before, 35); // before the third feed, which started this pair
+	assert.equal(fourth.energy, 85);
+});
+
+test("should render a combo notify via /pet feed berry then /pet feed oran", async () => {
+	rmSync(configFile, { force: true });
+	const { state } = await loadFeed();
+	state.energy = 0;
+	state.lastFeed = undefined;
+	state.lastFeed = undefined;
+	const { handlePetCommand } = await import("../extensions/commands.ts");
+	const notified: string[] = [];
+	const ctx = { ui: { notify: (msg: string) => notified.push(msg) } } as never;
+	await handlePetCommand("feed berry", ctx);
+	await handlePetCommand("feed oran", ctx);
+	const out = notified[1]!;
+	assert.ok(out.includes("🍇🍓"));
+	assert.ok(out.includes("berry + Oran Berry"));
+	assert.ok(out.includes("(+35 energy)"));
+	assert.ok(out.includes("0 → 35"));
+	assert.equal(out.split("\n").length, 1);
+});
+
 test("should feed and persist 100 via /pet feed 100", async () => {
 	// given energy 0 and no config file
 	rmSync(configFile, { force: true });
 	const { state } = await loadFeed();
 	state.energy = 0;
+	state.lastFeed = undefined;
 	const { handlePetCommand } = await import("../extensions/commands.ts");
 	const ctx = { ui: { notify: () => {} } } as never;
 	// when running /pet feed 100, then bare /pet feed from energy 0
@@ -320,6 +445,7 @@ test("should feed and persist 100 via /pet feed 100", async () => {
 	assert.equal(state.energy, 100);
 	assert.equal(JSON.parse(readFileSync(configFile, "utf8")).feed.amount, 100);
 	state.energy = 0;
+	state.lastFeed = undefined;
 	await handlePetCommand("feed", ctx);
 	// then the persisted 100 fed again
 	assert.equal(state.energy, 100);

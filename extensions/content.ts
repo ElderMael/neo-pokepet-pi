@@ -358,7 +358,9 @@ export function feedComboLine(foods: readonly FeedFood[], energy?: number): stri
 		const line = `${emojis} MAXIMUM TOMATO MAXIMUM (Kirby) \u2728\u2728\u2728`;
 		return energy !== undefined && clampFeedAmount(energy) >= 100 ? `${line} \u26A1 FULL POWER!` : line;
 	}
-	return `${emojis} double snack!`;
+	const names = foods.map((food) => food.name).join(" + ");
+	const line = `${emojis} double snack! ${names}`;
+	return energy !== undefined && clampFeedAmount(energy) >= 100 ? `${line} \u26A1 FULL POWER!` : line;
 }
 
 /**

@@ -10,6 +10,7 @@ import { clampFeedAmount, loadConfig, type PetMessagePack, parseFeedAmount, setF
 import {
 	type FeedFood,
 	type FeedResultLike,
+	feedComboLine,
 	feedPetLine,
 	type Intent,
 	intentFail,
@@ -266,8 +267,17 @@ export { parseFeedAmount };
  * an explicit amount is clamped to 0-100, fed, and persisted as the
  * new default.
  */
+/** Combo window: a second feed within this of the first stacks into one combo. */
+export const FEED_COMBO_WINDOW_MS = 3000;
+
 export interface FeedResult extends FeedResultLike {
 	food: FeedFood;
+	/** True when this feed stacked with the previous one into a combo. */
+	combo: boolean;
+	/** Foods in this feed window: `[picked]` for a single, `[first, second]` for a combo. */
+	foods: FeedFood[];
+	/** `foods` when `combo`, else `[]`. */
+	comboFoods: FeedFood[];
 }
 
 /**
@@ -292,15 +302,47 @@ export function feedPetResult(amount?: number, food?: FeedFood): FeedResult {
 			}
 		}
 	}
-	const before = Math.round(state.energy);
+	const now = Date.now();
 	const picked = food ?? pickFeedFood();
+	const prev = state.lastFeed;
+	if (prev && !prev.combo && now - prev.at >= 0 && now - prev.at <= FEED_COMBO_WINDOW_MS) {
+		// Second feed within the window of the first: one combo, both
+		// energies applied, `before`/`amount` span both feeds.
+		const foods = [prev.food, picked];
+		addEnergy(resolved);
+		state.hungryNotified = false;
+		state.mood = "happy";
+		state.message = feedComboLine(foods, state.energy);
+		state.lastFeed = { at: now, food: picked, amount: resolved, before: prev.before, combo: true };
+		state.lastActivity = now;
+		saveState();
+		return {
+			amount: prev.amount + resolved,
+			before: prev.before,
+			energy: state.energy,
+			food: picked,
+			combo: true,
+			foods,
+			comboFoods: foods,
+		};
+	}
+	const before = Math.round(state.energy);
 	addEnergy(resolved);
 	state.hungryNotified = false;
 	state.mood = "happy";
 	state.message = feedPetLine(resolved, state.energy, picked);
-	state.lastActivity = Date.now();
+	state.lastFeed = { at: now, food: picked, amount: resolved, before, combo: false };
+	state.lastActivity = now;
 	saveState();
-	return { amount: resolved, before, energy: state.energy, food: picked };
+	return {
+		amount: resolved,
+		before,
+		energy: state.energy,
+		food: picked,
+		combo: false,
+		foods: [picked],
+		comboFoods: [],
+	};
 }
 
 export function feedPet(amount?: number, food?: FeedFood): number {
