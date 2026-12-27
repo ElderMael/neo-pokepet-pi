@@ -8,14 +8,6 @@
   combo feeds share `napWakeMood`); tests cover decay
   into the nap and waking on a combo feed.
 
-## 0.2.51 - Test isolation (HOME race, guard)
-
-- Added a guard asserting every `tests/*.test.ts` imports
-  `tests/helpers/home.ts` before any static extension import,
-  and isolated `tests/changelog.test.ts` (added after the
-  original HOME-isolation fix). Verified 5 consecutive
-  `npm test` runs at 333/333, plus typecheck.
-
 ## Unreleased - `running` messages and typecheck gate (#6)
 
 - Added a `running` array to `MESSAGES` so every `Mood` has
@@ -58,6 +50,14 @@
   write the PID file with `O_EXCL`/0600, re-verify companions
   with `isPokepetCompanion()` before killing, and
   `basename()`-check native-cache filenames.
+
+## 0.2.51 - Test isolation (HOME race, guard)
+
+- Added a guard asserting every `tests/*.test.ts` imports
+  `tests/helpers/home.ts` before any static extension import,
+  and isolated `tests/changelog.test.ts` (added after the
+  original HOME-isolation fix). Verified 5 consecutive
+  `npm test` runs at 333/333, plus typecheck.
 
 ## 0.2.50 - Feed combos (S1 attempt 3)
 
