@@ -1,3 +1,10 @@
+## 0.2.31 - Human menu & Maximum Tomato
+
+- 16 more popular foods (taco, pizza, burger, sushi, ramen, …),
+  each with its own energy amount and a perfect pairing shown in
+  the fanfare. Named foods use their food's emoji in the notify
+  and bubble. `/pet feed maximumtomato` is 100 — Kirby tradition.
+
 ## 0.2.30 - Named feed foods
 
 - `/pet feed berry` (and `donut 50`, `50 donut`, `Oran Berry`, …)
