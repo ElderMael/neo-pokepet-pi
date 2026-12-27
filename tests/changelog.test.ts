@@ -26,6 +26,14 @@ describe("CHANGELOG.md", () => {
 		}
 	});
 
+	test("Unreleased sections precede all released sections", () => {
+		const firstSemver = changelog.search(/^## \d+\.\d+\.\d+ /m);
+		assert.ok(firstSemver >= 0);
+		for (const m of changelog.matchAll(/^## Unreleased /gm)) {
+			assert.ok(m.index < firstSemver, `Unreleased at ${m.index} after first release`);
+		}
+	});
+
 	test("top section matches package.json version", () => {
 		assert.equal(semverHeadings[0].join("."), pkg.version);
 	});

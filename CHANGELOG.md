@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased - `running` messages and typecheck gate (#6)
+
+- Added a `running` array to `MESSAGES` so every `Mood` has
+  message lines, and mapped the `running` mood to the `running`
+  Petdex state.
+- Added `typescript` and `tsconfig.json`, plus a `typecheck`
+  script (`tsc --noEmit`) over `extensions/` and `tests/`.
+
+## Unreleased - Electron trust boundary (#2, #3)
+
+- Sandboxed the Electron renderer (`sandbox: true`), fixing the
+  `chrome-sandbox` helper to setuid-root before launch and falling
+  back to `--no-sandbox` only when that fix fails.
+- Authenticated the loopback server with a per-launch token, made
+  `/action/feed` `POST`-only, restricted CORS/origin to the local
+  `file://` renderer, and added a `default-src 'self'` CSP plus
+  `setWindowOpenHandler`/`will-navigate` guards.
+- Schema-validated SSE `JSON.parse` and strict digit-only port
+  parsing; wired `/action/feed` and `closeWindow` from the
+  renderer and deleted the dead `/state` endpoint.
+- Bumped `electron` to `>=42.11.16` and `sharp` to `>=0.35.5`
+  (regenerated lockfile; `npm audit` is clean for both).
+- Review fixes: `chown` before `chmod 4755` so the setuid bit
+  survives, byte-length token comparison, per-restart token
+  rotation, origin checks on `/events` and `/spritesheet`,
+  header-only `/action/feed` token, complete SSE schema,
+  navigation pinned to `index.html`, and `object-src`/`base-uri`
+  `none` in the CSP.
+
+## Unreleased - Security inputs (#1, #4, #5)
+
+- Validate Petdex slugs (`^[a-z0-9-]+$`) and resolve them inside
+  their root before any delete, install or load; validate
+  `spritesheetPath` as relative, `..`-free, `.webp`/`.png`.
+- Invoke `npx` via `execFileSync` with an argv array in
+  `extensions/petdex.ts` and `scripts/cli.js`.
+- Require `/pet kill` arguments to be digits, `>= 2`, and not
+  the current process or its parent.
+- Containment-resolve `path.txt` inside Electron's `dist`,
+  write the PID file with `O_EXCL`/0600, re-verify companions
+  with `isPokepetCompanion()` before killing, and
+  `basename()`-check native-cache filenames.
+
 ## 0.2.45 - CI actions Node 24 (re-verified)
 
 - Re-verified `actions/checkout@v5` and `actions/setup-node@v5`
@@ -264,49 +307,6 @@
 - `bar()`/`statusMeterLine()` take resolved `bars` config
   (glyphs, cells, thresholds, per-bar colours); config beats
   theme. No-config output is byte-identical to v0.2.10.
-
-## Unreleased - `running` messages and typecheck gate (#6)
-
-- Added a `running` array to `MESSAGES` so every `Mood` has
-  message lines, and mapped the `running` mood to the `running`
-  Petdex state.
-- Added `typescript` and `tsconfig.json`, plus a `typecheck`
-  script (`tsc --noEmit`) over `extensions/` and `tests/`.
-
-## Unreleased - Electron trust boundary (#2, #3)
-
-- Sandboxed the Electron renderer (`sandbox: true`), fixing the
-  `chrome-sandbox` helper to setuid-root before launch and falling
-  back to `--no-sandbox` only when that fix fails.
-- Authenticated the loopback server with a per-launch token, made
-  `/action/feed` `POST`-only, restricted CORS/origin to the local
-  `file://` renderer, and added a `default-src 'self'` CSP plus
-  `setWindowOpenHandler`/`will-navigate` guards.
-- Schema-validated SSE `JSON.parse` and strict digit-only port
-  parsing; wired `/action/feed` and `closeWindow` from the
-  renderer and deleted the dead `/state` endpoint.
-- Bumped `electron` to `>=42.11.16` and `sharp` to `>=0.35.5`
-  (regenerated lockfile; `npm audit` is clean for both).
-- Review fixes: `chown` before `chmod 4755` so the setuid bit
-  survives, byte-length token comparison, per-restart token
-  rotation, origin checks on `/events` and `/spritesheet`,
-  header-only `/action/feed` token, complete SSE schema,
-  navigation pinned to `index.html`, and `object-src`/`base-uri`
-  `none` in the CSP.
-
-## Unreleased - Security inputs (#1, #4, #5)
-
-- Validate Petdex slugs (`^[a-z0-9-]+$`) and resolve them inside
-  their root before any delete, install or load; validate
-  `spritesheetPath` as relative, `..`-free, `.webp`/`.png`.
-- Invoke `npx` via `execFileSync` with an argv array in
-  `extensions/petdex.ts` and `scripts/cli.js`.
-- Require `/pet kill` arguments to be digits, `>= 2`, and not
-  the current process or its parent.
-- Containment-resolve `path.txt` inside Electron's `dist`,
-  write the PID file with `O_EXCL`/0600, re-verify companions
-  with `isPokepetCompanion()` before killing, and
-  `basename()`-check native-cache filenames.
 
 ## 0.2.11 - Configurable feed amount (S1)
 
