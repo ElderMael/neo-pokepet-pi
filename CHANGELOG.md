@@ -1,12 +1,11 @@
 # Changelog
 
-## 0.2.52 - Hungry nap until fed (S4)
+## 0.2.53 - Maximum Tomato combo (S2)
 
-- Below 5 energy `tick` forces `sleep` and suppresses
-  idle/guard transitions until a feed raises energy to
-  the threshold, waking the pet to `happy` (single and
-  combo feeds share `napWakeMood`); tests cover decay
-  into the nap and waking on a combo feed.
+- Exactly two Maximum Tomatoes in a feed combo shout
+  `MAXIMUM TOMATO MAXIMUM (Kirby)` in the bubble and notify
+  (keyed by name/emoji via `isMaximumTomatoPair`); three,
+  or Maximum Tomato with another food, stay generic.
 
 ## Unreleased - `running` messages and typecheck gate (#6)
 
@@ -51,6 +50,14 @@
   with `isPokepetCompanion()` before killing, and
   `basename()`-check native-cache filenames.
 
+## 0.2.52 - Hungry nap until fed (S4)
+
+- Below 5 energy `tick` forces `sleep` and suppresses
+  idle/guard transitions until a feed raises energy to
+  the threshold, waking the pet to `happy` (single and
+  combo feeds share `napWakeMood`); tests cover decay
+  into the nap and waking on a combo feed.
+
 ## 0.2.51 - Test isolation (HOME race, guard)
 
 - Added a guard asserting every `tests/*.test.ts` imports
@@ -65,7 +72,6 @@
   as `0.2.36`/`0.2.44`; this attempt freezes the clock in
   the 3000 ms combo-window edge test so it cannot flake
   when a real clock tick makes the diff 3001 ms.
-
 
 ## 0.2.49 - Integration (S8)
 
