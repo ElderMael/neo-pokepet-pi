@@ -62,6 +62,12 @@
 
 - Lint clean; polled limits (L1-L7).
 
+## 0.2.28 - /pet argument autocompletion
+
+- `/pet` now completes subcommands and aliases, plus
+  first-argument values (`style`, `size`, `dialog`,
+  `limit`, `zoom`, `awake`, `choose`, `uninstall`).
+
 ## 0.2.23 - Tracked config example + JSON Schema
 
 - Tracked `neopokepetpi.json` at the repo root: the
