@@ -44,8 +44,10 @@ test("should reject corrupt JSON, invalid lastSeen and out-of-range energy in lo
 	assert.deepEqual(mod.loadSaved(), {});
 	writeFileSync(file, JSON.stringify({ lastSeen: "not-a-date", energy: 50 }));
 	assert.deepEqual(mod.loadSaved(), {});
-	writeFileSync(file, JSON.stringify({ energy: 150 }));
+	writeFileSync(file, JSON.stringify({ energy: 250 }));
 	assert.deepEqual(mod.loadSaved(), {});
+	writeFileSync(file, JSON.stringify({ energy: 150 }));
+	assert.equal(mod.loadSaved().energy, 150);
 	writeFileSync(file, JSON.stringify({ energy: -1 }));
 	assert.deepEqual(mod.loadSaved(), {});
 	writeFileSync(file, JSON.stringify({ energy: 50, lastSeen: new Date().toISOString() }));

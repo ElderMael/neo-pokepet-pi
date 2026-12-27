@@ -137,6 +137,20 @@ test("should default every bar colour to accent and fall back when unresolvable"
 	assert.ok(fallback.includes(c(84, bar(0, 6))), fallback);
 });
 
+test("should append golden surge cells past 100", async () => {
+	// given surge energy 120 on a 4-cell energy bar
+	const { c, dim, statusMeterLine, state, defaultConfig } = await load();
+	state.energy = 120;
+	state.cap5h = 10_000_000;
+	state.capWeek = 50_000_000;
+	// when rendering, then the full bar stays surge-free at 100
+	const got = statusMeterLine(defaultConfig().bars, {});
+	assert.ok(got.includes(c(220, "▓")), got); // 1 golden surge cell
+	assert.ok(got.includes(dim("120")), got);
+	state.energy = 100;
+	assert.ok(!statusMeterLine(defaultConfig().bars, {}).includes(c(220, "▓")));
+});
+
 test("should map middle thresholds to 226 and a single threshold to 214", async () => {
 	// given two and three thresholds, unsorted and duplicated
 	const { usageBarColor } = await load();

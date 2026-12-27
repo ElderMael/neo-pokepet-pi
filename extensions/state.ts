@@ -21,6 +21,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { ENERGY_MAX } from "./config.ts";
 import type { FeedFood, Intent } from "./content.ts";
 import type { Mon, Mood } from "./mons.ts";
 import { isValidSlug } from "./petdex.ts";
@@ -66,7 +67,7 @@ export const DEFAULT_CAP_WEEK = 50_000_000;
 export const ENERGY_DECAY_PER_MS = 0.02 / 450;
 
 export function decayedEnergy(energy: number, elapsedMs: number): number {
-	return Math.max(0, Math.min(100, energy - Math.max(0, elapsedMs) * ENERGY_DECAY_PER_MS));
+	return Math.max(0, Math.min(ENERGY_MAX, energy - Math.max(0, elapsedMs) * ENERGY_DECAY_PER_MS));
 }
 
 export const state: PokeState = {
@@ -122,7 +123,10 @@ export function loadSaved(): Partial<SavedState> {
 		}
 		if (
 			saved.energy !== undefined &&
-			(typeof saved.energy !== "number" || !Number.isFinite(saved.energy) || saved.energy < 0 || saved.energy > 100)
+			(typeof saved.energy !== "number" ||
+				!Number.isFinite(saved.energy) ||
+				saved.energy < 0 ||
+				saved.energy > ENERGY_MAX)
 		) {
 			return {};
 		}
@@ -167,7 +171,12 @@ export function applySavedState(saved: Partial<SavedState>, hasAsciiPet: (key: s
 	if (saved.size === "large" || saved.size === "small") state.size = saved.size;
 	if (typeof saved.firstMet === "string" && !Number.isNaN(Date.parse(saved.firstMet))) state.firstMet = saved.firstMet;
 	if (typeof saved.visible === "boolean") state.visible = saved.visible;
-	if (typeof saved.energy === "number" && Number.isFinite(saved.energy) && saved.energy >= 0 && saved.energy <= 100) {
+	if (
+		typeof saved.energy === "number" &&
+		Number.isFinite(saved.energy) &&
+		saved.energy >= 0 &&
+		saved.energy <= ENERGY_MAX
+	) {
 		const elapsedMs =
 			saved.lastSeen && !Number.isNaN(Date.parse(saved.lastSeen))
 				? Math.max(0, Date.now() - Date.parse(saved.lastSeen))

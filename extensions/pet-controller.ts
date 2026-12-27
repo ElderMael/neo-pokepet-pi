@@ -6,7 +6,14 @@ import { execFileSync } from "node:child_process";
 import { basename } from "node:path";
 import { isAwake } from "./awake.ts";
 import { isReducedMotion } from "./colors.ts";
-import { clampFeedAmount, loadConfig, type PetMessagePack, parseFeedAmount, setFeedAmount } from "./config.ts";
+import {
+	clampFeedAmount,
+	ENERGY_MAX,
+	loadConfig,
+	type PetMessagePack,
+	parseFeedAmount,
+	setFeedAmount,
+} from "./config.ts";
 import {
 	type FeedFood,
 	type FeedResultLike,
@@ -102,7 +109,7 @@ export function idlePool(pack: PetMessagePack | undefined = messagePack()): stri
 }
 
 export const addEnergy = (n: number): void => {
-	state.energy = Math.max(0, Math.min(100, state.energy + n));
+	state.energy = Math.max(0, Math.min(ENERGY_MAX, state.energy + n));
 };
 
 export function setMood(mood: Mood, opts: { message?: string } = {}): void {

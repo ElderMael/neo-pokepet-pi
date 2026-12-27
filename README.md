@@ -119,6 +119,11 @@ taco 30, pizza 40); `/pet feed maximumtomato` is always 100, in
 Kirby tradition. Unknown words error without feeding or writing. Unknown
 keys are ignored and invalid values fall back per-field.
 
+Energy past the full 100 bar is **surge**: a combo (e.g.
+Maximum Tomato plus another food) can push energy to 200,
+shown as golden cells appended past the full bar in the
+meter and the feed fanfare. Single feeds still max at 100.
+
 Zoom keeps the `small`/`large` preset and multiplies it:
 `zoom` in `neopokepetpi.json` (default `1.0`, step `0.1`,
 clamped `0.5`–`2.0`) and `/pet zoom <n>` persist it.

@@ -435,7 +435,7 @@ export const PET_COMMANDS: PetCommandDef[] = [
 			const lines = [
 				`${petLine} - ${pers.tier} Companion`,
 				`Personality: Chaos ${pers.chaos}% | Curiosity ${pers.curiosity}% | Snark ${pers.snark}%`,
-				`style ${state.style} - met ${met} - ${state.sessions} sessions - energy ${Math.round(state.energy)}/100`,
+				`style ${state.style} - met ${met} - ${state.sessions} sessions - energy ${Math.round(state.energy)}/200`,
 				`last 24h: ${n("test-pass")} tests pass - ${n("test-fail")} fail - ${n("commit")} commits - ${n("pr")} PRs - ${n("edit")} edits`,
 			];
 			return ctx.ui.notify(lines.join("\n"), "info");

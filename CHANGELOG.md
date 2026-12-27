@@ -8,6 +8,14 @@
 - Test `HOME` isolation, CI actions on Node 24, sorted
   CHANGELOG. Integration on `main`.
 
+## Unreleased - Surge energy
+
+- Energy past the full 100 bar is surge: combos (e.g.
+  Maximum Tomato plus another food) can reach 200, with
+  golden (256:220) cells appended past the full bar in
+  the meter and the feed fanfare. Single feeds still
+  max at 100.
+
 ## Unreleased - `running` messages and typecheck gate (#6)
 
 - Added a `running` array to `MESSAGES` so every `Mood` has

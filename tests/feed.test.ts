@@ -337,7 +337,7 @@ test("should shout MAXIMUM TOMATO MAXIMUM via feedPetResult and /pet feed for tw
 	assert.equal(second.combo, true);
 	assert.equal(second.amount, 200);
 	assert.equal(second.before, 0);
-	assert.equal(second.energy, 100);
+	assert.equal(second.energy, 200);
 	assert.deepEqual(
 		second.foods.map((f) => f.name),
 		["Maximum Tomato", "Maximum Tomato"],
@@ -357,7 +357,7 @@ test("should shout MAXIMUM TOMATO MAXIMUM via feedPetResult and /pet feed for tw
 	assert.ok(out.includes("MAXIMUM TOMATO MAXIMUM (Kirby)"));
 	assert.ok(out.includes("🍅🍅"));
 	assert.ok(out.includes("(+200 energy)"));
-	assert.ok(out.includes("0 → 100"));
+	assert.ok(out.includes("0 → 200"));
 	assert.equal(out.split("\n").length, 1);
 });
 
@@ -440,7 +440,7 @@ test("should render the applied amount, not the food nominal, for an explicit-am
 	assert.ok(out.includes("0 \u2192 45"));
 });
 
-test("should combo mixed foods and clamp combined energy at 100", async () => {
+test("should combo mixed foods and surge combined energy past 100", async () => {
 	const { pc, state } = await loadFeed();
 	const { parseFeedFood } = await import("../extensions/content.ts");
 	state.energy = 0;
@@ -456,7 +456,23 @@ test("should combo mixed foods and clamp combined energy at 100", async () => {
 	const clamped = pc.feedPetResult(undefined, parseFeedFood("Oran Berry")!);
 	assert.equal(clamped.amount, 35);
 	assert.equal(clamped.before, 90);
-	assert.equal(clamped.energy, 100);
+	assert.equal(clamped.energy, 125);
+});
+
+test("should surge Maximum Tomato plus another food past 100 with golden cells", async () => {
+	const { pc, state } = await loadFeed();
+	const { feedEnergyBar, parseFeedFood } = await import("../extensions/content.ts");
+	state.energy = 0;
+	state.lastFeed = undefined;
+	pc.feedPetResult(undefined, parseFeedFood("maximumtomato")!);
+	const second = pc.feedPetResult(undefined, parseFeedFood("Oran Berry")!);
+	assert.equal(second.energy, 120);
+	assert.equal(second.amount, 120);
+	// 10 base cells + 2 golden surge cells (one per 10 surge energy).
+	assert.equal((feedEnergyBar(120).match(/▰/g) ?? []).length, 12);
+	assert.equal((feedEnergyBar(100).match(/▰/g) ?? []).length, 10);
+	assert.equal(feedEnergyBar(50), "▰".repeat(5) + "▱".repeat(5));
+	assert.ok(feedEnergyBar(120).includes("\x1b[38;5;220m"));
 });
 
 test("should start fresh after a combo, then combo again", async () => {

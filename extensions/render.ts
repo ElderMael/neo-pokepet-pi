@@ -3,8 +3,8 @@
  */
 
 import { statSync } from "node:fs";
-import { bar, c, dim } from "./colors.ts";
-import { type BarsConfig, clampZoom, loadConfig, usesLargeArt } from "./config.ts";
+import { bar, c, dim, sanitizeGlyph } from "./colors.ts";
+import { type BarsConfig, clampZoom, loadConfig, surgeCells, usesLargeArt } from "./config.ts";
 import { BARS_PER_ROW, type CustomBarConfig, customBarValue, resolveCustomBars } from "./custom-bars.ts";
 import { orderPetLines } from "./dialog.ts";
 import { broadcastState, launchElectron, shouldUseAsciiFallback, stopElectron } from "./electron-manager.ts";
@@ -94,7 +94,10 @@ function energySegment(
 	theme: ThemeSource,
 	thresholds: { pct: number }[],
 ): string {
-	return `${c(203, "\u2665")}${themedBar(pct, cells, glyphs, color, theme, thresholds)} ${dim(String(Math.round(state.energy)))}`;
+	// Surge past 100: golden (256:220) cells appended past the full bar.
+	const surge = surgeCells(state.energy, cells);
+	const surgeBar = surge ? c(220, sanitizeGlyph(glyphs.filled, "▓").repeat(surge)) : "";
+	return `${c(203, "\u2665")}${themedBar(pct, cells, glyphs, color, theme, thresholds)}${surgeBar} ${dim(String(Math.round(state.energy)))}`;
 }
 
 function usageSegment(

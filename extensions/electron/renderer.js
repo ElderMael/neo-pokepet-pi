@@ -28,7 +28,7 @@ function validateSseState(data) {
 	if (typeof data.description !== "string" || typeof data.lastIntent !== "string") return null;
 	if (typeof data.nick !== "string" || typeof data.message !== "string") return null;
 	if (typeof data.mood !== "string" || !SSE_MOODS.has(data.mood)) return null;
-	if (typeof data.energy !== "number" || !Number.isFinite(data.energy) || data.energy < 0 || data.energy > 100) {
+	if (typeof data.energy !== "number" || !Number.isFinite(data.energy) || data.energy < 0 || data.energy > 200) {
 		return null;
 	}
 	const p = data.personality;

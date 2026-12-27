@@ -40,6 +40,28 @@ export function clampFeedAmount(amount: number): number {
 	return Number.isFinite(amount) ? Math.max(0, Math.min(100, amount)) : DEFAULT_FEED_AMOUNT;
 }
 
+/** Full bar: a single feed maxes here. Energy past it is surge. */
+export const ENERGY_BASE = 100;
+/** Base plus surge: two full feeds (e.g. two Maximum Tomatoes). */
+export const ENERGY_MAX = 200;
+
+/** Resulting energy, clamped to 0–`ENERGY_MAX` (non-finite → 0). */
+export function clampEnergy(energy: number): number {
+	return Number.isFinite(energy) ? Math.max(0, Math.min(ENERGY_MAX, energy)) : 0;
+}
+
+/** Surge energy: the part past the full bar, 0 at or below `ENERGY_BASE`. */
+export function surgeEnergy(energy: number): number {
+	return Math.max(0, clampEnergy(energy) - ENERGY_BASE);
+}
+
+/** Golden surge cells for a bar whose `cells` cover `ENERGY_BASE`. */
+export function surgeCells(energy: number, cells: number): number {
+	const surge = surgeEnergy(energy);
+	if (!surge || !Number.isFinite(cells) || cells <= 0) return 0;
+	return Math.max(1, Math.round((surge / ENERGY_BASE) * cells));
+}
+
 /** Parse a single numeric /pet feed argument; null when non-numeric. */
 export function parseFeedAmount(value: string): number | null {
 	const trimmed = value.trim();

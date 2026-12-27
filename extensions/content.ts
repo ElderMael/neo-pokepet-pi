@@ -6,7 +6,15 @@
  * needs to change.
  */
 
-import { clampFeedAmount, MAX_MESSAGES_PER_BUCKET, type PetMessagePack } from "./config.ts";
+import { c } from "./colors.ts";
+import {
+	clampEnergy,
+	clampFeedAmount,
+	ENERGY_BASE,
+	MAX_MESSAGES_PER_BUCKET,
+	type PetMessagePack,
+	surgeCells,
+} from "./config.ts";
 import type { Mood } from "./mons.ts";
 
 export const MESSAGES: Record<Mood, string[]> = {
@@ -303,12 +311,12 @@ export function feedPetLine(amount: number, energy: number, food: FeedFood = pic
 	const pool = food.lines?.length ? food.lines : FEED_LINES[feedTier(amount)];
 	const template = pool[Math.floor(Math.random() * pool.length)] ?? pool[0]!;
 	const line = template.replaceAll("{emoji}", food.emoji).replaceAll("{food}", food.name);
-	return clampFeedAmount(energy) >= 100 ? `${line} ⚡ FULL POWER!` : line;
+	return clampEnergy(energy) >= ENERGY_BASE ? `${line} ⚡ FULL POWER!` : line;
 }
 
-/** Energy face: 🥺 starving … 🔥 maxed out. */
+/** Energy face: 🥺 starving … 🔥 maxed out (surge keeps 🔥). */
 export function feedEnergyEmoji(energy: number): string {
-	const clamped = clampFeedAmount(energy);
+	const clamped = clampEnergy(energy);
 	if (clamped < 20) return "🥺";
 	if (clamped < 50) return "🙂";
 	if (clamped < 80) return "😋";
@@ -316,10 +324,12 @@ export function feedEnergyEmoji(energy: number): string {
 	return "🔥";
 }
 
-/** 10-cell energy bar: ▰ filled, ▱ empty. */
+/** 10-cell energy bar: ▰ filled, ▱ empty; surge past 100 adds
+ *  golden (256:220) ▰ cells, one per 10 surge energy. */
 export function feedEnergyBar(energy: number): string {
-	const filled = Math.round(clampFeedAmount(energy) / 10);
-	return "▰".repeat(filled) + "▱".repeat(10 - filled);
+	const filled = Math.round(Math.min(clampEnergy(energy), ENERGY_BASE) / 10);
+	const surge = surgeCells(energy, 10);
+	return "▰".repeat(filled) + "▱".repeat(10 - filled) + (surge ? c(220, "▰".repeat(surge)) : "");
 }
 
 export interface FeedResultLike {
@@ -335,8 +345,8 @@ export interface FeedResultLike {
  */
 export function feedNotify(name: string, result: FeedResultLike, food?: FeedFood): string {
 	const amount = clampFeedAmount(result.amount);
-	const before = Math.round(clampFeedAmount(result.before));
-	const energy = Math.round(clampFeedAmount(result.energy));
+	const before = Math.round(clampEnergy(result.before));
+	const energy = Math.round(clampEnergy(result.energy));
 	const display = name.trim() || "Your pet";
 	const picked = food ?? pickFeedFood();
 	return `${picked.emoji} ${display} devoured ${/^[aeiou]/i.test(picked.name) ? "an" : "a"} ${picked.name}! (+${amount} energy) · ${feedEnergyEmoji(energy)} ${before} → ${energy} ${feedEnergyBar(energy)} · ${picked.match}`;
@@ -362,11 +372,11 @@ export function feedComboLine(foods: readonly FeedFood[], energy?: number): stri
 	const emojis = foods.map((food) => food.emoji).join("");
 	if (isMaximumTomatoPair(foods)) {
 		const line = `${emojis} MAXIMUM TOMATO MAXIMUM (Kirby) \u2728\u2728\u2728`;
-		return energy !== undefined && clampFeedAmount(energy) >= 100 ? `${line} \u26A1 FULL POWER!` : line;
+		return energy !== undefined && clampEnergy(energy) >= ENERGY_BASE ? `${line} \u26A1 FULL POWER!` : line;
 	}
 	const names = foods.map((food) => food.name).join(" + ");
 	const line = `${emojis} double snack! ${names}`;
-	return energy !== undefined && clampFeedAmount(energy) >= 100 ? `${line} \u26A1 FULL POWER!` : line;
+	return energy !== undefined && clampEnergy(energy) >= ENERGY_BASE ? `${line} \u26A1 FULL POWER!` : line;
 }
 
 /**
@@ -379,8 +389,8 @@ export function feedComboLine(foods: readonly FeedFood[], energy?: number): stri
  */
 export function feedComboNotify(name: string, result: FeedResultLike, foods: readonly FeedFood[]): string {
 	const amount = Math.round(result.amount);
-	const before = Math.round(clampFeedAmount(result.before));
-	const energy = Math.round(clampFeedAmount(result.energy));
+	const before = Math.round(clampEnergy(result.before));
+	const energy = Math.round(clampEnergy(result.energy));
 	const display = name.trim() || "Your pet";
 	const emojis = foods.map((food) => food.emoji).join("");
 	if (isMaximumTomatoPair(foods)) {
