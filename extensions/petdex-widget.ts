@@ -118,16 +118,23 @@ class SideBySide implements Component {
 	render(width: number): string[] {
 		const imageLines = this.image.render(this.budget.maxWidthCells + 2);
 		const columns = Number(/c=(\d+)/.exec(imageLines[0] ?? "")?.[1] ?? this.budget.maxWidthCells);
+		// Text pads lines to the requested width, so trim the
+		// padding before zipping: the block stays as wide as
+		// the widest status line, not the whole terminal.
 		const textWidth = Math.max(1, width - columns - 2);
-		const textLines = this.texts.flatMap((text) => text.render(textWidth));
+		const textLines = this.texts.flatMap((text) => text.render(textWidth).map((line) => line.trimEnd()));
 		const rows = Math.max(imageLines.length, textLines.length);
 		const out: string[] = [];
 		for (let i = 0; i < rows; i++) {
 			if (this.side === "right") {
 				out.push(`${imageLines[i] ?? ""}\x1b[${columns + 2}C${textLines[i] ?? ""}`);
 			} else {
+				// Contain the block: pad only to the widest status line,
+				// not the full terminal width, so the image sits beside
+				// the text instead of at the far right edge.
+				const textColWidth = Math.max(0, ...textLines.map(visibleWidth));
 				const text = textLines[i] ?? "";
-				const pad = " ".repeat(Math.max(0, textWidth - visibleWidth(text)));
+				const pad = " ".repeat(Math.max(0, textColWidth - visibleWidth(text)));
 				out.push(`${text}${pad}\x1b[2C${imageLines[i] ?? ""}`);
 			}
 		}

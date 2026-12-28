@@ -182,6 +182,9 @@ test("should stack status before the image only for native above", async () => {
 	assert.ok(below.indexOf("STATUS") > below.indexOf("\x1b_G"), "below stacks status after");
 	assert.ok(left.indexOf("STATUS") < left.indexOf("\x1b_G"), "native left shares the first row");
 	assert.ok(left.split("\n")[0]?.includes("STATUS"), "left status on image row");
+	// then the image sits beside the text, not at the far right edge
+	const beforeImage = left.split("\n")[0]?.split("\x1b_G")[0] ?? "";
+	assert.ok(beforeImage.length <= 20, `left image contained beside text (got ${beforeImage.length})`);
 	const right = buildNativePetWidget({
 		frame,
 		imageId: 1,
