@@ -1,11 +1,10 @@
 # Changelog
 
-## 0.2.57 - Surge decay, Electron bar & tier
+## 0.2.58 - Native left/right beside image
 
-- Surge decays 4× faster (surge-first) in live tick and
-  saved-state decay; the Electron window shows a gold
-  surge segment past 100; `feedTier` gains `surge` (>100)
-  with `FULL POWER++!` in feed and combo lines.
+- Native kitty `left`/`right` now zip the image
+  sequence and status lines on one row instead of
+  falling back to the `below` stack (iTerm2 only).
 
 ## Unreleased - `running` messages and typecheck gate (#6)
 
@@ -51,6 +50,20 @@
   `basename()`-check native-cache filenames.
 
 
+
+## 0.2.57 - Surge decay, Electron bar & tier
+
+- Surge decays 4× faster (surge-first) in live tick and
+  saved-state decay; the Electron window shows a gold
+  surge segment past 100; `feedTier` gains `surge` (>100)
+  with `FULL POWER++!` in feed and combo lines.
+
+
+- Added a `running` array to `MESSAGES` so every `Mood` has
+  message lines, and mapped the `running` mood to the `running`
+  Petdex state.
+- Added `typescript` and `tsconfig.json`, plus a `typecheck`
+  script (`tsc --noEmit`) over `extensions/` and `tests/`.
 
 ## 0.2.56 - Surge energy
 
