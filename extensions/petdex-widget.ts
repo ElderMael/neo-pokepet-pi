@@ -9,7 +9,7 @@ import {
 	Text,
 } from "@earendil-works/pi-tui";
 import { clampZoom } from "./config.ts";
-import type { DialogPosition } from "./dialog.ts";
+import { type DialogPosition, visibleWidth } from "./dialog.ts";
 import type { NativePetdexFrame } from "./petdex-native-renderer.ts";
 import type { RenderSize } from "./petdex-renderer.ts";
 
@@ -29,7 +29,8 @@ export interface NativePetWidgetOptions {
 	terminalRows?: number;
 	/** Zoom multiplier on the preset; defaults to 1.0 (v0.2.10). */
 	zoom?: number;
-	/** `above` stacks status first; `left`/`right` fall back to `below` (no native row). */
+	/** `above` stacks status first; `left`/`right` sit beside the image
+	 *  on kitty terminals (iTerm2 falls back to `below`). */
 	position?: DialogPosition;
 }
 
@@ -90,12 +91,48 @@ export function buildNativePetWidget(options: NativePetWidgetOptions): Component
 		...options.statusLines,
 		...(options.meterLines ?? (options.meterLine ? [options.meterLine] : [])),
 	].map((line) => new Text(line, 1, 0));
-	// `above` puts status first; `below` and the documented
-	// native `left`/`right` fallback keep status after the image.
+	// Kitty only: zip the image sequence and status lines on one row
+	// (iTerm2 draws on the last row, so `left`/`right` fall back below).
+	if ((options.position === "left" || options.position === "right") && getCapabilities().images === "kitty")
+		return new SideBySide(image, status, options.position, budget);
 	if (options.position === "above") for (const line of status) widget.addChild(line);
 	widget.addChild(image);
 	if (options.position !== "above") for (const line of status) widget.addChild(line);
 	return widget;
+}
+
+/** Kitty side-by-side: the image sequence (C=1, cursor stays) then a
+ *  cursor-right past the image, so status lines share the image's rows.
+ *  `left` pads the text and draws the sequence after it instead. */
+class SideBySide implements Component {
+	constructor(
+		private image: Image,
+		private texts: Text[],
+		private side: "left" | "right",
+		private budget: NativeImageBudget,
+	) {}
+	invalidate(): void {
+		this.image.invalidate();
+		for (const text of this.texts) text.invalidate();
+	}
+	render(width: number): string[] {
+		const imageLines = this.image.render(this.budget.maxWidthCells + 2);
+		const columns = Number(/c=(\d+)/.exec(imageLines[0] ?? "")?.[1] ?? this.budget.maxWidthCells);
+		const textWidth = Math.max(1, width - columns - 2);
+		const textLines = this.texts.flatMap((text) => text.render(textWidth));
+		const rows = Math.max(imageLines.length, textLines.length);
+		const out: string[] = [];
+		for (let i = 0; i < rows; i++) {
+			if (this.side === "right") {
+				out.push(`${imageLines[i] ?? ""}\x1b[${columns + 2}C${textLines[i] ?? ""}`);
+			} else {
+				const text = textLines[i] ?? "";
+				const pad = " ".repeat(Math.max(0, textWidth - visibleWidth(text)));
+				out.push(`${text}${pad}\x1b[2C${imageLines[i] ?? ""}`);
+			}
+		}
+		return out;
+	}
 }
 
 export function buildTextPetWidget(options: TextPetWidgetOptions): Component {

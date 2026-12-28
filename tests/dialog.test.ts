@@ -177,10 +177,22 @@ test("should stack status before the image only for native above", async () => {
 	})
 		.render(80)
 		.join("\n");
-	// then above puts status before the image, left falls back to below
+	// then above puts status before the image; left shares the image's first row
 	assert.ok(above.indexOf("STATUS") < above.indexOf("\x1b_G"), "above stacks status first");
 	assert.ok(below.indexOf("STATUS") > below.indexOf("\x1b_G"), "below stacks status after");
-	assert.ok(left.indexOf("STATUS") > left.indexOf("\x1b_G"), "native left falls back to below");
+	assert.ok(left.indexOf("STATUS") < left.indexOf("\x1b_G"), "native left shares the first row");
+	assert.ok(left.split("\n")[0]?.includes("STATUS"), "left status on image row");
+	const right = buildNativePetWidget({
+		frame,
+		imageId: 1,
+		size: "small",
+		statusLines: ["STATUS"],
+		meterLine: "METER",
+		position: "right",
+	})
+		.render(80)
+		.join("\n");
+	assert.ok(right.split("\n")[0]?.includes("STATUS"), "right status on image row");
 });
 
 test("should re-render native and sprite when only placement changes, and distinguish left from right", async () => {

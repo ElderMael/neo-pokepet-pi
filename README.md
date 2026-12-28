@@ -223,9 +223,10 @@ from one preset and persists them:
 the side. `above`/`below` stack the status
 lines over/under the pet art; `left`/`right`
 join the pre-rendered status lines beside
-the pet art into one row set. Native images
-have no row primitive in pi-tui, so native
-`left`/`right` fall back to the `below` stack.
+the pet art into one row set. Native kitty
+images zip the image sequence and status
+lines on one row for `left`/`right`; iTerm2
+images fall back to the `below` stack.
 
 ## Configuration: `neopokepetpi.json`
 
@@ -302,7 +303,7 @@ captured from exactly this shape
 | `messages.pets.<slug>.time` | generic `TIME_LINES` | Buckets: `morning`, `afternoon`, `evening`, `latenight`, `weekend`. |
 | `messages.pets.<slug>.intent.<intent>` | generic `INTENT_*` | Intents: `test`, `commit`, `push`, `pull`, `merge`, `rebase`, `stash`, `checkout`, `build`, `lint`, `install`, `server`, `docker`, `network`, `search`, `pr`, `prmerge`, `review`, `dangerous`. `run` accepts a string or array; `ok`/`fail` are arrays. |
 | `dialog.placement` | `"belowEditor"` | Only `setWidget` values: `aboveEditor` or `belowEditor`. |
-| `dialog.position` | `"below"` | `above` / `below` stack the status lines over/under the pet; `left` / `right` place them beside the pet in one widget (native images fall back to `below`). `/pet dialog <pos>` sets both axes from one preset. |
+| `dialog.position` | `"below"` | `above` / `below` stack the status lines over/under the pet; `left` / `right` place them beside the pet in one widget (kitty native images zip rows; iTerm2 falls back to `below`). `/pet dialog <pos>` sets both axes from one preset. |
 | `zoom` | `1.0` | Clamped 0.5–2.0, step 0.1. Effective size = preset (`small` 1×, `large` 2×) × zoom; large art iff preset × zoom ≥ 2. Electron window ignores it. `/pet zoom <n>` persists it. |
 | `customBars` | `[]` | Max 20. See below. |
 | `customBars[].id` / `.label` / `.source` | required | `source`: `energy`, `h5`, `week`, `costH5`, `costWeek` (unknown skips with a warning). `id` `energy`/`h5`/`week` replaces that built-in; others append in array order. First occurrence of an `id` wins. |
